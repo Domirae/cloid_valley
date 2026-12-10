@@ -26,9 +26,11 @@ import { createAudio } from "@/lib/game/audio";
 import { TITLE_SHOPS, buildTitleBackdrop, drawPetals } from "@/lib/game/title-art";
 import { buildingAtDoor, greetingOf, lineOf, nearNpc } from "@/lib/game/interaction";
 import { INITIAL_STATS, JOBS, buyScarf, isJobId, optionsOf, recharge, work, type JobId, type Option, type Stats } from "@/lib/game/loop";
-import { directionFromKeys, isMovementKey, step, type Vec } from "@/lib/game/movement";
-import { NEW_GAME, loadSave, writeSave, type SaveData } from "@/lib/game/save";
-import { SETTINGS_ROWS, TITLE_BUTTONS, UI_FONT, drawSettings, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBubble, drawDayTransition, drawDialog, drawHud, drawResult, drawSpeaker, drawWorkScene } from "@/lib/game/ui";
+import { directionFromKeys, isMovementKey, playerBox, step, type Vec } from "@/lib/game/movement";
+import { buildRoom } from "@/lib/game/room-art";
+import { ROOM_H, ROOM_START, ROOM_W, TABLE, nearSpot, onDoorMat } from "@/lib/game/room";
+import { NEW_GAME, clearSave, loadSave, worldOf, writeSave, type Place, type SaveData } from "@/lib/game/save";
+import { SETTINGS_ROWS, TITLE_BUTTONS, UI_FONT, drawSettings, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBubble, drawDayTransition, drawDialog, drawFade, drawHud, drawResult, drawSpeaker, drawWorkScene } from "@/lib/game/ui";
 import {
   GARDEN,
   HOST_OF,
@@ -41,6 +43,7 @@ import {
   ROAD_H,
   ROAD_V,
   buildings,
+  doorOf,
   fences,
   intersects,
   trees,
@@ -137,11 +140,21 @@ const DAY_SECONDS = 2.4;
 /** 걷는 동안 진행을 저장하는 간격(밀리초). */
 const AUTOSAVE_MS = 3000;
 
+/** 장소를 옮길 때 암전이 이어지는 시간(초). 가운데 시점에 장소가 바뀐다. */
+const FADE_SECONDS = 0.7;
+
+/** 방 그림을 화면 가운데에 놓는 위치. */
+const ROOM_OFF_X = Math.round((VIEW_W - ROOM_W) / 2);
+const ROOM_OFF_Y = Math.round((VIEW_H - ROOM_H) / 2) - 6;
+
+const HOME = buildings.find((b) => b.id === "cloid-home")!;
+
 type Scene =
   | { kind: "title"; sel: number }
   | { kind: "confirm"; sel: number }
   | { kind: "settings"; sel: number }
   | { kind: "walk" }
+  | { kind: "fade"; elapsed: number; to: Place; swapped: boolean }
   | { kind: "menu"; title: string; body: string; options: Option[]; sel: number; building: Building | null; speaker?: NpcLook }
   | { kind: "work"; job: JobId; building: Building; elapsed: number; next: Stats }
   | { kind: "result"; job: JobId; building: Building; pay: number; drain: number }
@@ -176,6 +189,8 @@ export function VillageGame() {
     resize();
     window.addEventListener("resize", resize);
 
+    const room = buildRoom();
+    let place: Place = "village";
     let player: Vec = PLAYER_START;
     const pressed = new Set<string>();
     let stats: Stats = INITIAL_STATS;
@@ -211,11 +226,12 @@ export function VillageGame() {
     };
     const persist = () => {
       lastSave = performance.now();
-      if (store && playing()) writeSave(store, { v: 1, stats, player, facing });
+      if (store && playing()) writeSave(store, { v: 2, stats, place, player, facing });
     };
 
     const startGame = (data: SaveData) => {
       stats = data.stats;
+      place = data.place;
       player = data.player;
       facing = data.facing;
       pressed.clear();
@@ -251,6 +267,7 @@ export function VillageGame() {
     const activateConfirm = (index: number) => {
       if (index === 1) {
         audio.sfx("select");
+        if (store) clearSave(store);
         startGame(NEW_GAME);
       } else {
         audio.sfx("close");
@@ -371,8 +388,20 @@ export function VillageGame() {
         if (e.repeat) return;
         if (scene.kind === "walk") {
           if (!confirm) return;
+          if (place === "room") {
+            const spot = nearSpot(player);
+            if (spot) {
+              audio.sfx("open");
+              if (spot.id === "dock") openMenu(HOME);
+              else scene = { kind: "menu", title: "클로이드의 방", body: spot.line, options: [], sel: 0, building: null };
+            }
+            return;
+          }
           const building = buildingAtDoor(player);
-          if (building) {
+          if (building?.id === "cloid-home") {
+            audio.sfx("open");
+            scene = { kind: "fade", elapsed: 0, to: "room", swapped: false };
+          } else if (building) {
             audio.sfx("open");
             openMenu(building);
           } else {
@@ -448,8 +477,17 @@ export function VillageGame() {
         }
         return;
       }
-      fctx.drawImage(ground, -camX, -camY);
-      fctx.setTransform(1, 0, 0, 1, -camX, -camY);
+      const inRoom = place === "room";
+      const offX = inRoom ? ROOM_OFF_X : -camX;
+      const offY = inRoom ? ROOM_OFF_Y : -camY;
+      if (inRoom) {
+        fctx.fillStyle = "#1c1416";
+        fctx.fillRect(0, 0, VIEW_W, VIEW_H);
+        fctx.drawImage(room.base, offX, offY);
+      } else {
+        fctx.drawImage(ground, -camX, -camY);
+      }
+      fctx.setTransform(1, 0, 0, 1, offX, offY);
 
       const px = Math.round(player.x);
       const py = Math.round(player.y);
@@ -462,16 +500,21 @@ export function VillageGame() {
           c.drawImage(cloidSprite(facing, f, stats.scarf), px - CLOID_W / 2, py - CLOID_H + 1);
         },
       };
-      const objects = [...STATIC_OBJECTS, playerObj].sort((a, b) => a.sortY - b.sortY);
-      for (const o of objects) o.draw(fctx);
-      for (const s of SMOKE_FROM) drawSmoke(fctx, s.x, s.y, t / 1000);
+      if (inRoom) {
+        const tableObj: Drawable = { sortY: TABLE.y + TABLE.h, draw: (c) => c.drawImage(room.front, 0, 0) };
+        for (const o of [tableObj, playerObj].sort((a, b) => a.sortY - b.sortY)) o.draw(fctx);
+      } else {
+        const objects = [...STATIC_OBJECTS, playerObj].sort((a, b) => a.sortY - b.sortY);
+        for (const o of objects) o.draw(fctx);
+        for (const s of SMOKE_FROM) drawSmoke(fctx, s.x, s.y, t / 1000);
+      }
 
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
 
       // Name boards and UI text at device resolution so Hangul stays sharp.
       ctx.font = `bold ${Math.round(6 * scale)}px ${UI_FONT}`;
-      for (const b of buildings) {
+      for (const b of inRoom ? [] : buildings) {
         const textW = ctx.measureText(b.name).width / scale;
         const w = Math.ceil(textW) + 8;
         const cx = b.x + b.w / 2 - camX;
@@ -486,8 +529,19 @@ export function VillageGame() {
         const hintW = Math.ceil(ctx.measureText(hint).width / scale) + 12;
         board(ctx, scale, 6, VIEW_H - 19, hintW, 13);
         boardText(ctx, scale, hint, 6 + hintW / 2, VIEW_H - 12.5);
-        const prompt = buildingAtDoor(player) ? "Space 들어가기" : nearNpc(player) ? "Space 말 걸기" : null;
-        if (prompt) drawBubble(ctx, scale, prompt, player.x - camX, player.y - 30 - camY);
+        const spot = inRoom ? nearSpot(player) : null;
+        const prompt = inRoom
+          ? spot
+            ? spot.id === "dock"
+              ? "Space 충전하기"
+              : "Space 살펴보기"
+            : null
+          : buildingAtDoor(player)
+            ? "Space 들어가기"
+            : nearNpc(player)
+              ? "Space 말 걸기"
+              : null;
+        if (prompt) drawBubble(ctx, scale, prompt, player.x + offX, player.y - 30 + offY);
       } else if (scene.kind === "menu") {
         drawDialog(ctx, scale, scene.title, scene.body, t, scene.options.map((o) => o.label), scene.sel, scene.speaker);
       } else if (scene.kind === "work") {
@@ -497,6 +551,7 @@ export function VillageGame() {
       }
       drawHud(ctx, scale, stats);
       drawSpeaker(ctx, scale, audio.isMuted());
+      if (scene.kind === "fade") drawFade(ctx, scene.elapsed / FADE_SECONDS);
       if (scene.kind === "day") drawDayTransition(ctx, scale, stats.day, scene.elapsed / DAY_SECONDS);
     };
 
@@ -523,12 +578,35 @@ export function VillageGame() {
         if (elapsed >= DAY_SECONDS) openMenu(scene.building, "배터리가 가득 찼어요! 오늘도 힘내요.");
         else scene = { ...scene, elapsed, applied };
       }
+      if (scene.kind === "fade") {
+        const elapsed = scene.elapsed + dt;
+        let swapped = scene.swapped;
+        if (!swapped && elapsed >= FADE_SECONDS / 2) {
+          swapped = true;
+          place = scene.to;
+          if (place === "room") {
+            player = { ...ROOM_START };
+            facing = "up";
+          } else {
+            const door = doorOf(HOME);
+            player = { x: door.x, y: door.y + 10 };
+            facing = "down";
+          }
+          moving = false;
+          persist();
+        }
+        scene = elapsed >= FADE_SECONDS ? { kind: "walk" } : { ...scene, elapsed, swapped };
+      }
       const input = scene.kind === "walk" ? directionFromKeys(pressed) : { dx: 0, dy: 0 };
       moving = input.dx !== 0 || input.dy !== 0;
       if (moving) {
-        player = step(player, input, dt);
+        player = step(player, input, dt, worldOf(place));
         facing = facingOf(input.dx, input.dy, facing);
         animTime += dt;
+      }
+      if (scene.kind === "walk" && place === "room" && onDoorMat(playerBox(player))) {
+        audio.sfx("close");
+        scene = { kind: "fade", elapsed: 0, to: "village", swapped: false };
       }
       if (scene.kind === "walk" && t - lastSave >= AUTOSAVE_MS) persist();
       render(t);

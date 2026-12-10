@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { SAVE_KEY, clearSave, loadSave, parseSave, writeSave, type SaveData } from "@/lib/game/save";
+import { SAVE_BACKUP_KEY, SAVE_KEY, clearSave, loadSave, parseSave, writeSave, type SaveData } from "@/lib/game/save";
+import { ROOM_START } from "@/lib/game/room";
 import { INITIAL_STATS } from "@/lib/game/loop";
 import { PLAYER_START } from "@/lib/game/village";
 
@@ -14,7 +15,8 @@ function memoryStorage(initial: Record<string, string> = {}) {
 }
 
 const sample: SaveData = {
-  v: 1,
+  v: 2,
+  place: "village",
   stats: { day: 3, money: 90, battery: 60, scarf: true, choreDone: true },
   player: { x: 200, y: 300 },
   facing: "left",
@@ -36,6 +38,22 @@ describe("저장과 불러오기", () => {
     writeSave(storage, sample);
     clearSave(storage);
     expect(loadSave(storage)).toBeNull();
+  });
+
+  it("본 저장이 깨지면 직전 백업을 읽는다", () => {
+    const storage = memoryStorage();
+    writeSave(storage, sample);
+    writeSave(storage, { ...sample, stats: { ...sample.stats, money: 200 } });
+    storage.setItem(SAVE_KEY, "{broken");
+    expect(loadSave(storage)?.stats.money).toBe(90);
+  });
+
+  it("지우면 백업도 함께 지워진다", () => {
+    const storage = memoryStorage();
+    writeSave(storage, sample);
+    writeSave(storage, sample);
+    clearSave(storage);
+    expect(storage.getItem(SAVE_BACKUP_KEY)).toBeNull();
   });
 
   it("깨진 JSON은 오류 없이 null이다", () => {
@@ -64,7 +82,9 @@ describe("parseSave", () => {
   const bad = (patch: object) => JSON.stringify({ ...sample, ...patch });
 
   it.each([
-    ["버전이 다름", bad({ v: 2 })],
+    ["지금보다 새 버전", bad({ v: 3 })],
+    ["장소가 이상함", bad({ place: "moon" })],
+    ["방 안 위치가 방 밖", bad({ place: "room", player: { x: 300, y: 60 } })],
     ["날짜가 0", bad({ stats: { ...sample.stats, day: 0 } })],
     ["소지금이 음수", bad({ stats: { ...sample.stats, money: -1 } })],
     ["배터리가 100 초과", bad({ stats: { ...sample.stats, battery: 101 } })],
@@ -83,7 +103,22 @@ describe("parseSave", () => {
   });
 
   it("새 게임 상태도 저장 형식에 맞는다", () => {
-    const fresh: SaveData = { v: 1, stats: INITIAL_STATS, player: PLAYER_START, facing: "down" };
+    const fresh: SaveData = { v: 2, stats: INITIAL_STATS, place: "village", player: PLAYER_START, facing: "down" };
     expect(parseSave(JSON.stringify(fresh))).toEqual(fresh);
+  });
+
+  it("v1 저장은 마을에 있는 것으로 읽는다", () => {
+    const v1 = JSON.stringify({ v: 1, stats: sample.stats, player: sample.player, facing: sample.facing });
+    expect(parseSave(v1)).toEqual({ ...sample, place: "village" });
+  });
+
+  it("방 안의 저장은 방 안 위치로 읽는다", () => {
+    const inRoom = { ...sample, place: "room" as const, player: { x: 90, y: 100 } };
+    expect(parseSave(JSON.stringify(inRoom))).toEqual(inRoom);
+  });
+
+  it("방의 가구 안에 놓인 위치는 방 시작 위치로 바꿔 읽는다", () => {
+    const parsed = parseSave(bad({ place: "room", player: { x: 30, y: 60 } }));
+    expect(parsed?.player).toEqual(ROOM_START);
   });
 });

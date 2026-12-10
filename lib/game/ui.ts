@@ -274,6 +274,13 @@ export function drawDayTransition(ctx: Ctx, s: number, day: number, progress: nu
   ctx.globalAlpha = 1;
 }
 
+/** 장소를 옮길 때의 암전. progress는 0–1이고 가운데에서 가장 어둡다. */
+export function drawFade(ctx: Ctx, progress: number) {
+  const alpha = Math.min(1, Math.min(progress, 1 - progress) * 3);
+  ctx.fillStyle = `rgba(20, 14, 16, ${alpha.toFixed(3)})`;
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+}
+
 export type ButtonRect = { x: number; y: number; w: number; h: number };
 
 /** 타이틀 버튼 위치(논리 좌표). 0은 새 게임, 1은 이어하기, 2는 설정. */
