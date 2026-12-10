@@ -14,7 +14,9 @@ import {
   drawFlower,
   drawGarden,
   drawGrass,
+  drawGlow,
   drawLamp,
+  drawPup,
   drawPathEdge,
   drawPlaza,
   drawSmoke,
@@ -23,18 +25,19 @@ import {
   seeded,
   type Facing,
 } from "@/lib/game/art";
-import { drawButterfly, drawFlowerBed, drawPond, drawWell } from "@/lib/game/decor-art";
+import { PUP_SPOT, breadGiftDue, breadGiftLines, followStep, meetPup, nearPup, petLine, pupStray, type DialogLine, type PupState } from "@/lib/game/pet";
+import { drawButterfly, drawFlowerBed, drawPond, drawPondMotion, drawWell } from "@/lib/game/decor-art";
 import { ACHIEVEMENTS, newlyUnlocked } from "@/lib/game/achievements";
 import { NEW_SOCIAL, MAX_AFFINITY, talk, type Social } from "@/lib/game/favors";
 import { buyItem, itemById, unowned } from "@/lib/game/shop";
 import { NEW_UPGRADES, buyUpgrade, speedFactor, type Upgrades } from "@/lib/game/upgrades";
-import { tintCss, tintOf } from "@/lib/game/daylight";
+import { lightOf, tintCss, tintOf } from "@/lib/game/daylight";
 import { createAudio } from "@/lib/game/audio";
 import { OPENING_SCENES, OPENING_START, pressOpening, stepOpening, type OpeningState } from "@/lib/game/opening";
 import { OPENING_IMAGES, SKIP_BUTTON, drawOpeningBackdrop, drawOpeningOverlay, type OpeningImages } from "@/lib/game/opening-art";
 import { TITLE_SHOPS, buildTitleBackdrop, drawPetals } from "@/lib/game/title-art";
-import { awayLineOf, buildingAtDoor, greetingOf, lineOf, nearGarden, nearNpc } from "@/lib/game/interaction";
-import { INITIAL_STATS, buyScarf, isHarvest, isJobId, jobTitle, optionsOf, recharge, work, type JobId, type Option, type Stats } from "@/lib/game/loop";
+import { awayLineOf, buildingAtDoor, greetingOf, lineOf, nearGarden, nearNpc, nearPond } from "@/lib/game/interaction";
+import { INITIAL_STATS, JOBS, buyScarf, catchOfPay, isHarvest, isJobId, jobTitle, optionsOf, recharge, work, type JobId, type Option, type Stats } from "@/lib/game/loop";
 import { directionFromKeys, isMovementKey, playerBox, step, type Vec } from "@/lib/game/movement";
 import { buildRoom } from "@/lib/game/room-art";
 import { ROOM_H, ROOM_START, ROOM_W, TABLE, nearSpot, onDoorMat } from "@/lib/game/room";
@@ -235,6 +238,19 @@ export function VillageGame() {
     let facing: Facing = "down";
     let achievements: string[] = [];
     let social: Social = NEW_SOCIAL;
+    /** 식구가 된 강아지의 지금 위치. 식구가 되기 전이나 방 안에서는 null. 저장하지 않는다. */
+    let pup: PupState | null = null;
+    /** 강아지를 쓰다듬은 횟수(이번 방문). */
+    let petCount = 0;
+    /** 이어서 보여 줄 대사. 대화창을 닫으면 다음 줄이 뜬다. */
+    let dialogQueue: DialogLine[] = [];
+    const showLine = (line: DialogLine) => {
+      scene = { kind: "menu", title: line.title, body: line.body, options: [], sel: 0, building: null, speaker: line.speaker };
+    };
+    const tellStory = (lines: DialogLine[]) => {
+      dialogQueue = lines.slice(1);
+      showLine(lines[0]);
+    };
     /** 아직 보여 주지 않은 업적 알림. 맨 앞 하나만 화면에 뜬다. */
     const toasts: { title: string; age: number }[] = [];
     let scene: Scene = { kind: "title", sel: 0 };
@@ -276,7 +292,7 @@ export function VillageGame() {
     const persist = () => {
       lastSave = performance.now();
       if (!playing()) return;
-      for (const a of newlyUnlocked(stats, achievements)) {
+      for (const a of newlyUnlocked(stats, achievements, social)) {
         achievements = [...achievements, a.id];
         toasts.push({ title: a.title, age: 0 });
       }
@@ -294,6 +310,9 @@ export function VillageGame() {
       upgrades = data.upgrades;
       room = buildRoom(items);
       toasts.length = 0;
+      pup = null;
+      petCount = 0;
+      dialogQueue = [];
       pressed.clear();
       scene = { kind: "walk" };
       persist();
@@ -376,6 +395,14 @@ export function VillageGame() {
     };
     window.addEventListener("pagehide", persist);
     document.addEventListener("visibilitychange", onHide);
+
+    /** 말을 걸 수 있는 거리에 강아지가 있는지. 식구가 된 뒤에는 곁을 따라다니는 강아지다. */
+    const pupTarget = () => {
+      if (place !== "village") return false;
+      // 따라다니는 강아지는 늘 곁에 있으니, 연못이나 밭 앞에서는 그쪽 일이 먼저다.
+      if (social.pet === "adopted") return pup !== null && Math.hypot(pup.x - player.x, pup.y - player.y) <= 24 && !nearPond(player) && !nearGarden(player);
+      return pupStray(social, stats.day) && nearPup(player);
+    };
 
     const openMenu = (building: Building, body = greetingOf(building)) => {
       scene = { kind: "menu", title: building.name, body, options: optionsOf(stats, building, unowned(items), upgrades), sel: 0, building, speaker: HOST_OF[building.id] };
@@ -536,7 +563,14 @@ export function VillageGame() {
             openMenu(building);
           } else {
             const npc = nearNpc(player);
-            if (npc) {
+            if (npc && breadGiftDue(social, stats.day, npc.id)) {
+              // 2일 차부터 이순채 사장님이 식빵을 선물한다.
+              social = { ...social, pet: "bread" };
+              audio.sfx("pay");
+              toasts.push({ title: "식빵을 받았다", age: 0 });
+              persist();
+              tellStory(breadGiftLines());
+            } else if (npc) {
               const talks = talkCount.get(npc.id) ?? 0;
               talkCount.set(npc.id, talks + 1);
               const r = talk(social, npc.id, lineOf(npc, talks));
@@ -551,6 +585,27 @@ export function VillageGame() {
               const hearts = "♥".repeat(social.affinity[npc.id] ?? 0) + "♡".repeat(MAX_AFFINITY - (social.affinity[npc.id] ?? 0));
               const title = r.reward > 0 ? `${npc.name}  ${hearts}  +${r.reward}원` : `${npc.name}  ${hearts}`;
               scene = { kind: "menu", title, body: r.line, options: [], sel: 0, building: null, speaker: npc.look };
+            } else if (pupTarget()) {
+              if (social.pet === "adopted") {
+                audio.sfx("open");
+                tellStory([petLine(petCount++)]);
+              } else {
+                const met = meetPup(social.pet);
+                social = { ...social, pet: met.pet };
+                audio.sfx(met.pet === "adopted" ? "pay" : "open");
+                persist();
+                tellStory(met.lines);
+              }
+            } else if (nearPond(player)) {
+              // 연못 앞에서 낚싯대를 드리운다. 무엇이 걸릴지는 시작할 때 정해진다.
+              const r = work(stats, "fishing", upgrades.battery);
+              if (r.ok) {
+                audio.sfx("select");
+                scene = { kind: "work", job: "fishing", title: JOBS.fishing.title, building: null, elapsed: 0, next: r.stats };
+              } else {
+                audio.sfx("deny");
+                scene = { kind: "menu", title: "연못", body: r.message, options: [], sel: 0, building: null };
+              }
             } else if (nearGarden(player)) {
               // 건물이 아니라 밭 앞에서 바로 일을 시작한다.
               const r = work(stats, "garden", upgrades.battery);
@@ -566,6 +621,9 @@ export function VillageGame() {
         } else if (scene.kind === "menu") {
           if (confirm && scene.options.length > 0) {
             choose(scene);
+          } else if (dialogQueue.length > 0) {
+            audio.sfx("open");
+            showLine(dialogQueue.shift()!);
           } else {
             audio.sfx("close");
             scene = { kind: "walk" };
@@ -664,7 +722,16 @@ export function VillageGame() {
         const tableObj: Drawable = { sortY: TABLE.y + TABLE.h, draw: (c) => c.drawImage(room.front, 0, 0) };
         for (const o of [tableObj, playerObj].sort((a, b) => a.sortY - b.sortY)) o.draw(fctx);
       } else {
-        const objects = [...STATIC_OBJECTS, playerObj].sort((a, b) => a.sortY - b.sortY);
+        drawPondMotion(fctx, POND, t / 1000);
+        const pets: Drawable[] = [];
+        if (pupStray(social, stats.day)) {
+          // 길 잃은 강아지: 풀이 죽어 앉아 있다. 가끔 고개를 까딱인다.
+          pets.push({ sortY: PUP_SPOT.y, draw: (c) => drawPup(c, PUP_SPOT.x, PUP_SPOT.y + (Math.floor(t / 600) % 4 === 0 ? 1 : 0), "left", 0, true) });
+        } else if (pup) {
+          const p = pup;
+          pets.push({ sortY: p.y, draw: (c) => drawPup(c, Math.round(p.x), Math.round(p.y), p.facing, Math.floor(t / 160) % 2, !p.moving) });
+        }
+        const objects = [...STATIC_OBJECTS, ...pets, playerObj].sort((a, b) => a.sortY - b.sortY);
         for (const o of objects) o.draw(fctx);
         for (const s of SMOKE_FROM) drawSmoke(fctx, s.x, s.y, t / 1000);
         BUTTERFLY_SPOTS.forEach((s, i) => drawButterfly(fctx, s.x, s.y, i, t / 1000));
@@ -674,6 +741,18 @@ export function VillageGame() {
         fctx.setTransform(1, 0, 0, 1, 0, 0);
         fctx.fillStyle = tintCss(tintOf(shownBattery));
         fctx.fillRect(0, 0, VIEW_W, VIEW_H);
+        // 어두워지면 가로등과 집 창문에 불이 들어온다. 외출 중인 집은 불을 켜지 않는다.
+        const light = lightOf(shownBattery);
+        if (light > 0) {
+          const flicker = 0.95 + Math.sin(t / 700) * 0.05;
+          fctx.setTransform(1, 0, 0, 1, offX, offY);
+          for (const l of LAMPS) drawGlow(fctx, l.x + 1, l.y - 20, 26, light * flicker);
+          for (const b of buildings) {
+            if (b.away) continue;
+            for (const wx of [0.22, 0.78]) drawGlow(fctx, b.x + b.w * wx, b.y + b.h * 0.55, 18, light);
+          }
+          fctx.setTransform(1, 0, 0, 1, 0, 0);
+        }
       }
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
@@ -706,11 +785,19 @@ export function VillageGame() {
             ? doorPrompt(buildingAtDoor(player)!)
             : nearNpc(player)
               ? "말 걸기"
-              : nearGarden(player)
-                ? isHarvest(stats)
-                  ? "수확하기"
-                  : "밭 돌보기"
-                : null;
+              : pupTarget()
+                ? social.pet === "adopted"
+                  ? "쓰다듬기"
+                  : social.pet === "bread"
+                    ? "빵 주기"
+                    : "다가가기"
+                : nearPond(player)
+                ? "낚시하기"
+                : nearGarden(player)
+                  ? isHarvest(stats)
+                    ? "수확하기"
+                    : "밭 돌보기"
+                  : null;
         if (prompt) drawBubble(ctx, scale, prompt, player.x + offX, player.y - 30 + offY);
       } else if (scene.kind === "menu") {
         drawDialog(ctx, scale, scene.title, scene.body, t, scene.options.map((o) => o.label), scene.sel, scene.speaker);
@@ -752,7 +839,8 @@ export function VillageGame() {
           const drain = stats.battery - scene.next.battery;
           // 수확 보너스처럼 표의 급여와 다를 수 있어 실제로 늘어난 돈을 보여 준다.
           const pay = scene.next.money - stats.money;
-          const title = jobTitle(scene.job, stats);
+          const caught = scene.job === "fishing" ? catchOfPay(pay) : undefined;
+          const title = caught ? `${caught.name} 낚시` : jobTitle(scene.job, stats);
           stats = scene.next;
           persist();
           audio.sfx("pay");
@@ -796,6 +884,12 @@ export function VillageGame() {
         player = step(player, input, dt, worldOf(place, items), speedFactor(upgrades.speed));
         facing = facingOf(input.dx, input.dy, facing);
         animTime += dt;
+      }
+      // 식구가 된 강아지는 마을에서 클로이드를 졸졸 따라다닌다. 방에는 데려가지 않는다.
+      if (social.pet === "adopted" && place === "village" && playing()) {
+        pup = followStep(pup ?? { x: player.x - 14, y: player.y, facing: "right", moving: false }, player, facing, dt);
+      } else {
+        pup = null;
       }
       if (scene.kind === "walk" && place === "room" && onDoorMat(playerBox(player))) {
         audio.sfx("close");

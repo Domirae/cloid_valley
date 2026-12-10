@@ -385,15 +385,27 @@ export function drawGarden(ctx: Ctx, r: Rect, stage = 3) {
 // Props
 // ---------------------------------------------------------------------------
 
+/** 픽셀 느낌의 타원 그림자. 바깥은 옅게, 안쪽은 진하게 겹쳐 가장자리를 부드럽게 보이게 한다. */
+export function shadowEllipse(ctx: Ctx, cx: number, cy: number, rx: number, ry: number) {
+  const layer = (rx2: number, ry2: number, alpha: number) => {
+    ctx.fillStyle = `rgba(40, 30, 20, ${alpha})`;
+    for (let y = -ry2; y <= ry2; y++) {
+      const half = Math.round(rx2 * Math.sqrt(1 - (y / ry2) ** 2));
+      ctx.fillRect(cx - half, cy + y, half * 2, 1);
+    }
+  };
+  layer(rx + 2, ry + 1, 0.12);
+  layer(rx, ry, 0.16);
+}
+
 export function drawTree(ctx: Ctx, t: Tree) {
   const { x, y } = t;
   const blossom = t.kind === "blossom";
   const base = blossom ? "#f4a6c4" : "#4f9a46";
   const dark = blossom ? "#d97aa3" : "#3c7d3a";
   const light = blossom ? "#ffd3e3" : "#79c35e";
-  // shadow
-  ctx.fillStyle = C.shadow;
-  ctx.fillRect(x + 2, y + 21, 12, 3);
+  // 해가 왼쪽 위에 있어 그림자가 오른쪽 아래로 길게 눕는다
+  shadowEllipse(ctx, x + 11, y + 22, 9, 3);
   // trunk
   rect(ctx, x + 6, y + 14, 4, 9, C.outline);
   rect(ctx, x + 7, y + 14, 2, 8, C.woodDark);
@@ -442,6 +454,65 @@ export function drawLamp(ctx: Ctx, x: number, y: number) {
   rect(ctx, x - 1, y - 23, 4, 5, C.windowLit);
   rect(ctx, x - 1, y - 23, 1, 2, "#fff6cf");
   rect(ctx, x - 1, y - 2, 4, 2, "#3a3540");
+}
+
+let glowSprite: HTMLCanvasElement | null = null;
+
+/** 따뜻한 불빛 번짐. 밝은 색을 더해 어둠 속에서 빛나 보이게 한다. strength는 0–1. */
+export function drawGlow(ctx: Ctx, x: number, y: number, radius: number, strength: number) {
+  if (strength <= 0.01) return;
+  if (!glowSprite) {
+    glowSprite = document.createElement("canvas");
+    glowSprite.width = glowSprite.height = 64;
+    const g = glowSprite.getContext("2d")!;
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "rgba(255, 214, 120, 0.95)");
+    grad.addColorStop(0.35, "rgba(255, 170, 70, 0.4)");
+    grad.addColorStop(1, "rgba(255, 140, 50, 0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+  }
+  const prev = ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = Math.min(1, strength);
+  ctx.drawImage(glowSprite, x - radius, y - radius, radius * 2, radius * 2);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = prev;
+}
+
+const PUP_COLORS: Record<string, string> = { o: "#3a2a22", b: "#c98a4b", d: "#a76a35", l: "#f6e3c0", e: "#2a1d1f", t: "#ff8a9a" };
+
+// 오른쪽을 보는 강아지 14x10. 머리가 오른쪽, 꼬리가 왼쪽이고 아래 두 줄이 다리다.
+const PUP_BODY = [
+  "..........oo..",
+  "..oooooo.obbo.",
+  ".obbbbbboobbbo",
+  "obbbbbbbbbebbo",
+  "obdbbbbbbbbllo",
+  ".obbbbbbbbllto",
+  "..obbbbbbbooo.",
+  "..oblbbbolo...",
+];
+const PUP_LEGS = [
+  ["..oo.oo..oo...", "..oo.oo..oo..."],
+  ["..o.oo.oo.o...", "..o.oo.oo.o..."],
+];
+const PUP_SIT_LEGS = ["..oo.....oo...", "..oo.....oo..."];
+
+/** 강아지. (x, y)는 발 밑 가운데. sit이면 가만히 앉아 있고, 아니면 frame(0/1)에 따라 다리를 번갈아 움직인다. */
+export function drawPup(ctx: Ctx, x: number, y: number, facing: "left" | "right", frame: number, sit = false) {
+  ctx.fillStyle = C.shadow;
+  ctx.fillRect(x - 6, y - 1, 13, 2);
+  const rows = [...PUP_BODY, ...(sit ? PUP_SIT_LEGS : PUP_LEGS[frame % 2])];
+  const top = y - rows.length + (sit ? 1 : 0);
+  rows.forEach((row, ry) =>
+    [...row].forEach((ch, rx) => {
+      if (ch === ".") return;
+      const px = facing === "right" ? x - 7 + rx : x + 6 - rx;
+      ctx.fillStyle = PUP_COLORS[ch];
+      ctx.fillRect(px, top + ry, 1, 1);
+    }),
+  );
 }
 
 export function drawBench(ctx: Ctx, x: number, y: number) {
@@ -753,9 +824,13 @@ const BUILDING_ART: Record<Building["style"], (ctx: Ctx, b: Building) => void> =
 };
 
 export function drawBuilding(ctx: Ctx, b: Building) {
-  // ground shadow on the right and bottom
+  // 오른쪽 아래로 드리운 그림자: 아래 띠와 오른쪽 벽 옆 조각을 옅은 층과 진한 층으로 겹친다
+  ctx.fillStyle = "rgba(40, 30, 20, 0.12)";
+  ctx.fillRect(b.x + 4, b.y + b.h - 1, b.w + 4, 6);
+  ctx.fillRect(b.x + b.w, b.y + b.h - 18, 8, 18);
   ctx.fillStyle = C.shadow;
-  ctx.fillRect(b.x + 4, b.y + b.h, b.w, 3);
+  ctx.fillRect(b.x + 4, b.y + b.h, b.w + 2, 3);
+  ctx.fillRect(b.x + b.w, b.y + b.h - 12, 4, 12);
   BUILDING_ART[b.style](ctx, b);
 }
 

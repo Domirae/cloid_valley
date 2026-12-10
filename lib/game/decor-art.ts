@@ -42,6 +42,51 @@ export function drawPond(ctx: Ctx, r: Rect) {
   }
 }
 
+/**
+ * 연못 위에서 매 프레임 덧그리는 움직임: 번져 나가는 물결 고리, 흘러가는 반짝임, 둥실거리는 연잎.
+ * 연못 바닥은 한 번만 그려 두므로 이 함수는 작은 점과 선만 그린다. t는 초 단위.
+ */
+export function drawPondMotion(ctx: Ctx, r: Rect, t: number) {
+  const cx = r.x + r.w / 2;
+  const cy = r.y + r.h / 2;
+  const rx = r.w / 2 - 6;
+  const ry = r.h / 2 - 6;
+  const inside = (x: number, y: number) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+  // 퍼지는 물결 고리 세 개: 자리를 바꿔 가며 커졌다 사라진다
+  for (let i = 0; i < 3; i++) {
+    const cycle = t / 2.6 + i / 3;
+    const n = Math.floor(cycle);
+    const p = cycle - n;
+    const ox = Math.sin(n * 12.9898 + i * 4.1) * (rx - 14);
+    const oy = Math.sin(n * 7.233 + i * 2.7) * (ry - 8) * 0.6;
+    const w = 2 + Math.round(p * 9);
+    const h = 1 + Math.round(p * 3);
+    const x = cx + ox;
+    const y = cy + oy;
+    if (!inside(x + w, y) || !inside(x - w, y)) continue;
+    ctx.fillStyle = `rgba(223, 244, 252, ${(0.7 * (1 - p)).toFixed(3)})`;
+    ctx.fillRect(Math.round(x - w), Math.round(y - h), w * 2, 1);
+    ctx.fillRect(Math.round(x - w), Math.round(y + h), w * 2, 1);
+    ctx.fillRect(Math.round(x - w - 1), Math.round(y - h + 1), 1, h * 2 - 1);
+    ctx.fillRect(Math.round(x + w), Math.round(y - h + 1), 1, h * 2 - 1);
+  }
+  // 천천히 흘러가는 반짝임 줄
+  for (let i = 0; i < 6; i++) {
+    const phase = (t * 0.12 + i * 0.17) % 1;
+    const x = cx - rx + 4 + phase * (rx * 2 - 8);
+    const y = cy - ry + 3 + ((i * 5) % Math.max(1, ry * 2 - 6));
+    if (!inside(x, y) || !inside(x + 4, y)) continue;
+    const fade = Math.sin(phase * Math.PI);
+    ctx.fillStyle = `rgba(214, 240, 252, ${(0.75 * fade).toFixed(3)})`;
+    ctx.fillRect(Math.round(x), Math.round(y), 3, 1);
+  }
+  // 연잎이 물결에 살짝 까딱인다
+  for (const [dx, dy] of [[-16, 2], [10, -3], [20, 6]]) {
+    const bob = Math.round(Math.sin(t * 1.6 + dx) * 0.6);
+    rect(ctx, cx + dx - 3, cy + dy + 3 + bob, 7, 1, "rgba(63, 134, 184, 0.9)");
+  }
+}
+
 /** 돌 우물: 지붕 아래 두레박. 발치(r.y + r.h)를 기준으로 정렬해 그린다. */
 export function drawWell(ctx: Ctx, r: Rect) {
   const { x, y } = r;
