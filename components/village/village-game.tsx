@@ -444,7 +444,7 @@ export function VillageGame() {
     const pupTarget = () => {
       if (place !== "village") return false;
       // 따라다니는 강아지는 늘 곁에 있으니, 연못이나 밭 앞에서는 그쪽 일이 먼저다.
-      if (social.pet === "adopted") return pup !== null && Math.hypot(pup.x - player.x, pup.y - player.y) <= 24 && !nearPond(player) && !nearGarden(player);
+      if (social.pet === "adopted") return pup !== null && Math.hypot(pup.x - player.x, pup.y - player.y) <= 24 && !nearPond(player) && !nearGarden(player) && !nearFundBox(player);
       return pupStray(social, stats.day) && nearPup(player);
     };
 
