@@ -1,4 +1,5 @@
 import type { Vec } from "@/lib/game/movement";
+import { SHOP_ITEMS } from "@/lib/game/shop";
 import { intersects, type Rect, type World } from "@/lib/game/village";
 
 /** 클로이드의 방. 화면(400x240)보다 작아서 카메라 없이 가운데에 고정해 그린다. */
@@ -11,6 +12,12 @@ export const TABLE: Rect = { x: 126, y: 92, w: 28, h: 16 };
 const WALL: Rect = { x: 0, y: 0, w: ROOM_W, h: 46 };
 
 export const ROOM_WORLD: World = { width: ROOM_W, height: ROOM_H, solids: [WALL, BED, DOCK, TABLE] };
+
+/** 산 소품의 영역까지 장애물로 더한 방. */
+export function roomWorldOf(items: readonly string[]): World {
+  const extra = SHOP_ITEMS.filter((i) => i.solid && items.includes(i.id)).map((i) => i.solid!);
+  return extra.length ? { ...ROOM_WORLD, solids: [...ROOM_WORLD.solids, ...extra] } : ROOM_WORLD;
+}
 
 /** 문 매트: 밟으면 마을로 나간다. */
 export const ROOM_DOOR_MAT: Rect = { x: 72, y: 116, w: 32, h: 12 };

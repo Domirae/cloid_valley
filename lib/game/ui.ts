@@ -1,4 +1,4 @@
-import { C, CLOID_H, CLOID_W, PORTRAIT, cloidSprite, portraitOf } from "@/lib/game/art";
+import { C, CLOID_H, CLOID_W, PORTRAIT, cloidSprite, portraitOf, type CloidLook } from "@/lib/game/art";
 import type { NpcLook } from "@/lib/game/village";
 import { BATTERY_COLORS, batteryTone } from "@/lib/game/interaction";
 import type { JobId } from "@/lib/game/loop";
@@ -139,7 +139,7 @@ function dim(ctx: Ctx) {
 /** 장면 가운데 놓이는 큰 나무 판. */
 const SCENE = { x: 70, y: 36, w: 260, h: 132 };
 
-function drawBigCloid(ctx: Ctx, s: number, x: number, y: number, k: number, frame: number, scarf: boolean, focused: boolean) {
+function drawBigCloid(ctx: Ctx, s: number, x: number, y: number, k: number, frame: number, scarf: boolean | CloidLook, focused: boolean) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(cloidSprite("down", frame, scarf, focused), Math.round(x * s), Math.round(y * s), Math.round(CLOID_W * k * s), Math.round(CLOID_H * k * s));
 }
@@ -217,7 +217,7 @@ function drawProp(ctx: Ctx, s: number, job: JobId, t: number, x: number, y: numb
 }
 
 /** 일하는 장면: 집중한 표정의 클로이드와 장소별 작업, 진행 막대. progress는 0–1. */
-export function drawWorkScene(ctx: Ctx, s: number, title: string, job: JobId, progress: number, t: number, scarf: boolean) {
+export function drawWorkScene(ctx: Ctx, s: number, title: string, job: JobId, progress: number, t: number, scarf: boolean | CloidLook) {
   dim(ctx);
   const { x, y, w, h } = SCENE;
   board(ctx, s, x, y, w, h);
@@ -234,7 +234,7 @@ export function drawWorkScene(ctx: Ctx, s: number, title: string, job: JobId, pr
 }
 
 /** 결과 화면: 받은 급여와 줄어든 배터리를 크게 보여 준다. */
-export function drawResult(ctx: Ctx, s: number, title: string, pay: number, drain: number, t: number, scarf: boolean) {
+export function drawResult(ctx: Ctx, s: number, title: string, pay: number, drain: number, t: number, scarf: boolean | CloidLook) {
   dim(ctx);
   const { x, y, w, h } = SCENE;
   board(ctx, s, x, y, w, h);
@@ -492,4 +492,46 @@ export function drawSpeaker(ctx: Ctx, s: number, muted: boolean, x = VIEW_W - 6 
     rectS(ctx, s, px + 7, py + 3, 1, 4, CREAM);
     rectS(ctx, s, px + 9, py + 1, 1, 8, CREAM);
   }
+}
+
+/** 업적을 얻었을 때 화면 위쪽 가운데에 잠깐 뜨는 알림. age는 뜬 뒤 흐른 초. */
+export function drawToast(ctx: Ctx, s: number, title: string, age: number, life: number) {
+  const slide = Math.min(1, age / 0.25, (life - age) / 0.25);
+  if (slide <= 0) return;
+  const w = 150;
+  const h = 24;
+  const x = Math.round((VIEW_W - w) / 2);
+  const y = Math.round(6 - (1 - slide) * (h + 8));
+  board(ctx, s, x, y, w, h);
+  ctx.font = `bold ${Math.round(5.5 * s)}px ${UI_FONT}`;
+  boardText(ctx, s, "업적 달성!", x + w / 2, y + 7);
+  ctx.font = `bold ${Math.round(7 * s)}px ${UI_FONT}`;
+  leftText(ctx, s, title, x + w / 2 - ctx.measureText(title).width / s / 2, y + 16, "#ffd98a");
+}
+
+/** 도감: 업적 목록. 얻은 것은 이름과 조건을, 못 얻은 것은 조건만 흐리게 보여 준다. */
+export function drawBook(ctx: Ctx, s: number, rows: { title: string; hint: string; done: boolean }[]) {
+  dim(ctx);
+  const w = 300;
+  const rowH = 22;
+  const h = 34 + rows.length * rowH;
+  const x = Math.round((VIEW_W - w) / 2);
+  const y = Math.round((VIEW_H - h) / 2);
+  board(ctx, s, x, y, w, h);
+  const got = rows.filter((r) => r.done).length;
+  ctx.font = `bold ${Math.round(7 * s)}px ${UI_FONT}`;
+  leftText(ctx, s, `도감과 업적 (${got}/${rows.length})`, x + 10, y + 12, "#ffd98a");
+  rows.forEach((r, i) => {
+    const ry = y + 24 + i * rowH;
+    rectS(ctx, s, x + 8, ry, w - 16, rowH - 3, C.woodDark);
+    // 도장: 얻었으면 노란 별, 아니면 빈 칸
+    rectS(ctx, s, x + 13, ry + 5, 8, 8, r.done ? "#f2c230" : "#2a1d1f");
+    if (r.done) rectS(ctx, s, x + 15, ry + 7, 4, 4, "#fff0a0");
+    ctx.font = `bold ${Math.round(6.5 * s)}px ${UI_FONT}`;
+    leftText(ctx, s, r.title, x + 27, ry + 5, r.done ? CREAM : "#8a7a70");
+    ctx.font = `${Math.round(5.5 * s)}px ${UI_FONT}`;
+    leftText(ctx, s, r.hint, x + 27, ry + 13, r.done ? "#e8d9b8" : "#8a7a70");
+  });
+  ctx.font = `${Math.round(5.5 * s)}px ${UI_FONT}`;
+  leftText(ctx, s, "J 또는 Esc로 닫기", x + 10, y + h - 7, "#e8d9b8");
 }

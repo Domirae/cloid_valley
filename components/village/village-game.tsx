@@ -22,6 +22,10 @@ import {
   seeded,
   type Facing,
 } from "@/lib/game/art";
+import { ACHIEVEMENTS, newlyUnlocked } from "@/lib/game/achievements";
+import { NEW_SOCIAL, MAX_AFFINITY, talk, type Social } from "@/lib/game/favors";
+import { buyItem, itemById, unowned } from "@/lib/game/shop";
+import { NEW_UPGRADES, buyUpgrade, speedFactor, type Upgrades } from "@/lib/game/upgrades";
 import { createAudio } from "@/lib/game/audio";
 import { OPENING_SCENES, OPENING_START, pressOpening, stepOpening, type OpeningState } from "@/lib/game/opening";
 import { OPENING_IMAGES, SKIP_BUTTON, drawOpeningBackdrop, drawOpeningOverlay, type OpeningImages } from "@/lib/game/opening-art";
@@ -32,7 +36,7 @@ import { directionFromKeys, isMovementKey, playerBox, step, type Vec } from "@/l
 import { buildRoom } from "@/lib/game/room-art";
 import { ROOM_H, ROOM_START, ROOM_W, TABLE, nearSpot, onDoorMat } from "@/lib/game/room";
 import { NEW_GAME, clearSave, loadSave, worldOf, writeSave, type Place, type SaveData } from "@/lib/game/save";
-import { SETTINGS_ROWS, TITLE_BUTTONS, UI_FONT, drawSettings, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBubble, drawDayTransition, drawDialog, drawFade, drawHud, drawResult, drawSpeaker, drawWorkScene } from "@/lib/game/ui";
+import { SETTINGS_ROWS, TITLE_BUTTONS, UI_FONT, drawSettings, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBook, drawBubble, drawDayTransition, drawDialog, drawFade, drawHud, drawResult, drawSpeaker, drawToast, drawWorkScene } from "@/lib/game/ui";
 import {
   GARDEN,
   HOST_OF,
@@ -138,6 +142,8 @@ function facingOf(dx: number, dy: number, prev: Facing): Facing {
 /** 일하는 장면과 날짜 연출의 길이(초). */
 const WORK_SECONDS = 3.5;
 const DAY_SECONDS = 2.4;
+/** 업적 알림이 떠 있는 시간(초). */
+const TOAST_SECONDS = 3;
 
 /** 걷는 동안 진행을 저장하는 간격(밀리초). */
 const AUTOSAVE_MS = 3000;
@@ -157,6 +163,7 @@ type Scene =
   | { kind: "settings"; sel: number }
   | { kind: "opening"; state: OpeningState }
   | { kind: "walk" }
+  | { kind: "book" }
   | { kind: "fade"; elapsed: number; to: Place; swapped: boolean }
   | { kind: "menu"; title: string; body: string; options: Option[]; sel: number; building: Building | null; speaker?: NpcLook }
   | { kind: "work"; job: JobId; building: Building; elapsed: number; next: Stats }
@@ -193,12 +200,19 @@ export function VillageGame() {
     resize();
     window.addEventListener("resize", resize);
 
-    const room = buildRoom();
+    let items: string[] = [];
+    let upgrades: Upgrades = NEW_UPGRADES;
+    const look = () => ({ scarf: stats.scarf, hat: items.includes("hat"), badge: items.includes("badge") });
+    let room = buildRoom(items);
     let place: Place = "village";
     let player: Vec = PLAYER_START;
     const pressed = new Set<string>();
     let stats: Stats = INITIAL_STATS;
     let facing: Facing = "down";
+    let achievements: string[] = [];
+    let social: Social = NEW_SOCIAL;
+    /** 아직 보여 주지 않은 업적 알림. 맨 앞 하나만 화면에 뜬다. */
+    const toasts: { title: string; age: number }[] = [];
     let scene: Scene = { kind: "title", sel: 0 };
     /** 주민마다 이번 방문에서 말을 건 횟수. 저장하지 않는다. */
     const talkCount = new Map<string, number>();
@@ -236,7 +250,12 @@ export function VillageGame() {
     };
     const persist = () => {
       lastSave = performance.now();
-      if (store && playing()) writeSave(store, { v: 2, stats, place, player, facing });
+      if (!playing()) return;
+      for (const a of newlyUnlocked(stats, achievements)) {
+        achievements = [...achievements, a.id];
+        toasts.push({ title: a.title, age: 0 });
+      }
+      if (store) writeSave(store, { v: 2, stats, place, player, facing, achievements, social, items, upgrades });
     };
 
     const startGame = (data: SaveData) => {
@@ -244,6 +263,12 @@ export function VillageGame() {
       place = data.place;
       player = data.player;
       facing = data.facing;
+      achievements = data.achievements;
+      social = data.social;
+      items = data.items;
+      upgrades = data.upgrades;
+      room = buildRoom(items);
+      toasts.length = 0;
       pressed.clear();
       scene = { kind: "walk" };
       persist();
@@ -328,7 +353,7 @@ export function VillageGame() {
     document.addEventListener("visibilitychange", onHide);
 
     const openMenu = (building: Building, body = greetingOf(building)) => {
-      scene = { kind: "menu", title: building.name, body, options: optionsOf(stats, building), sel: 0, building, speaker: HOST_OF[building.id] };
+      scene = { kind: "menu", title: building.name, body, options: optionsOf(stats, building, unowned(items), upgrades), sel: 0, building, speaker: HOST_OF[building.id] };
     };
 
     const choose = (menu: Extract<Scene, { kind: "menu" }>) => {
@@ -346,7 +371,7 @@ export function VillageGame() {
         audio.sfx("close");
         scene = { kind: "walk" };
       } else if (option.id === "work" && isJobId(building.id)) {
-        const r = work(stats, building.id);
+        const r = work(stats, building.id, upgrades.battery);
         if (r.ok) {
           audio.sfx("select");
           scene = { kind: "work", job: building.id, building, elapsed: 0, next: r.stats };
@@ -356,6 +381,30 @@ export function VillageGame() {
       } else if (option.id === "recharge") {
         audio.sfx("recharge");
         scene = { kind: "day", building, elapsed: 0, applied: false };
+      } else if (option.id === "upgrade" && option.kind) {
+        const r = buyUpgrade(stats, upgrades, option.kind);
+        if (r.ok) {
+          stats = r.stats;
+          upgrades = r.upgrades;
+          persist();
+          audio.sfx("buy");
+          openMenu(building, r.message);
+        } else {
+          deny(r.message);
+        }
+      } else if (option.id === "buy-item" && option.item) {
+        const r = buyItem(stats, items, option.item);
+        if (r.ok) {
+          stats = r.stats;
+          items = r.items;
+          room = buildRoom(items);
+          persist();
+          audio.sfx("buy");
+          const bought = itemById(option.item);
+          openMenu(building, `${bought?.line ?? "샀어요!"}${bought?.wear ? "" : " 방에 가 보세요."}`);
+        } else {
+          deny(r.message);
+        }
       } else if (option.id === "buy") {
         const r = buyScarf(stats);
         if (r.ok) {
@@ -415,6 +464,24 @@ export function VillageGame() {
         }
         return;
       }
+      if (scene.kind === "book") {
+        if (e.code === "KeyJ" || e.code === "Escape" || e.code === "Space" || e.code === "KeyE") {
+          e.preventDefault();
+          if (!e.repeat) {
+            audio.sfx("close");
+            scene = { kind: "walk" };
+          }
+        }
+        return;
+      }
+      if (e.code === "KeyJ" && scene.kind === "walk") {
+        if (!e.repeat) {
+          audio.sfx("open");
+          pressed.clear();
+          scene = { kind: "book" };
+        }
+        return;
+      }
       const confirm = e.code === "Space" || e.code === "KeyE";
       if (confirm || e.code === "Escape") {
         if (confirm) e.preventDefault();
@@ -442,8 +509,18 @@ export function VillageGame() {
             if (npc) {
               const talks = talkCount.get(npc.id) ?? 0;
               talkCount.set(npc.id, talks + 1);
-              audio.sfx("open");
-              scene = { kind: "menu", title: npc.name, body: lineOf(npc, talks), options: [], sel: 0, building: null, speaker: npc.look };
+              const r = talk(social, npc.id, lineOf(npc, talks));
+              social = r.social;
+              if (r.reward > 0) {
+                stats = { ...stats, money: stats.money + r.reward };
+                audio.sfx("pay");
+              } else {
+                audio.sfx("open");
+              }
+              persist();
+              const hearts = "♥".repeat(social.affinity[npc.id] ?? 0) + "♡".repeat(MAX_AFFINITY - (social.affinity[npc.id] ?? 0));
+              const title = r.reward > 0 ? `${npc.name}  ${hearts}  +${r.reward}원` : `${npc.name}  ${hearts}`;
+              scene = { kind: "menu", title, body: r.line, options: [], sel: 0, building: null, speaker: npc.look };
             }
           }
         } else if (scene.kind === "menu") {
@@ -537,7 +614,7 @@ export function VillageGame() {
           c.fillStyle = C.shadow;
           c.fillRect(px - 7, py - 2, 14, 3);
           const f = moving ? Math.floor(animTime / 0.16) % 2 : 0;
-          c.drawImage(cloidSprite(facing, f, stats.scarf), px - CLOID_W / 2, py - CLOID_H + 1);
+          c.drawImage(cloidSprite(facing, f, look()), px - CLOID_W / 2, py - CLOID_H + 1);
         },
       };
       if (inRoom) {
@@ -564,7 +641,7 @@ export function VillageGame() {
       }
 
       if (scene.kind === "walk") {
-        const hint = "방향키 / WASD로 이동";
+        const hint = "방향키 / WASD 이동  J 도감";
         ctx.font = `bold ${Math.round(6 * scale)}px ${UI_FONT}`;
         const hintW = Math.ceil(ctx.measureText(hint).width / scale) + 12;
         board(ctx, scale, 6, VIEW_H - 19, hintW, 13);
@@ -585,12 +662,16 @@ export function VillageGame() {
       } else if (scene.kind === "menu") {
         drawDialog(ctx, scale, scene.title, scene.body, t, scene.options.map((o) => o.label), scene.sel, scene.speaker);
       } else if (scene.kind === "work") {
-        drawWorkScene(ctx, scale, JOBS[scene.job].title, scene.job, scene.elapsed / WORK_SECONDS, scene.elapsed, stats.scarf);
+        drawWorkScene(ctx, scale, JOBS[scene.job].title, scene.job, scene.elapsed / WORK_SECONDS, scene.elapsed, look());
       } else if (scene.kind === "result") {
-        drawResult(ctx, scale, JOBS[scene.job].title, JOBS[scene.job].pay, JOBS[scene.job].drain, t, stats.scarf);
+        drawResult(ctx, scale, JOBS[scene.job].title, scene.pay, scene.drain, t, look());
+      }
+      if (scene.kind === "book") {
+        drawBook(ctx, scale, ACHIEVEMENTS.map((a) => ({ title: a.title, hint: a.hint, done: achievements.includes(a.id) })));
       }
       drawHud(ctx, scale, stats);
       drawSpeaker(ctx, scale, audio.isMuted());
+      if (toasts.length > 0) drawToast(ctx, scale, toasts[0].title, toasts[0].age, TOAST_SECONDS);
       if (scene.kind === "fade") drawFade(ctx, scene.elapsed / FADE_SECONDS);
       if (scene.kind === "day") drawDayTransition(ctx, scale, stats.day, scene.elapsed / DAY_SECONDS);
     };
@@ -598,6 +679,11 @@ export function VillageGame() {
     const tick = (t: number) => {
       const dt = Math.min((t - last) / 1000, 0.05);
       last = t;
+      if (toasts.length > 0) {
+        if (toasts[0].age === 0) audio.sfx("buy");
+        toasts[0].age += dt;
+        if (toasts[0].age >= TOAST_SECONDS) toasts.shift();
+      }
       if (scene.kind === "opening") {
         const next = stepOpening(scene.state, dt);
         if (next === "done") endOpening();
@@ -605,10 +691,11 @@ export function VillageGame() {
       } else if (scene.kind === "work") {
         const elapsed = scene.elapsed + dt;
         if (elapsed >= WORK_SECONDS) {
+          const drain = stats.battery - scene.next.battery;
           stats = scene.next;
           persist();
           audio.sfx("pay");
-          scene = { kind: "result", job: scene.job, building: scene.building, pay: JOBS[scene.job].pay, drain: JOBS[scene.job].drain };
+          scene = { kind: "result", job: scene.job, building: scene.building, pay: JOBS[scene.job].pay, drain };
         } else {
           scene = { ...scene, elapsed };
         }
@@ -617,6 +704,7 @@ export function VillageGame() {
         const applied = scene.applied || elapsed / DAY_SECONDS >= 0.35;
         if (applied && !scene.applied) {
           stats = recharge(stats);
+          social = { ...social, talked: [] };
           persist();
         }
         if (elapsed >= DAY_SECONDS) openMenu(scene.building, "배터리가 가득 찼어요! 오늘도 힘내요.");
@@ -644,7 +732,7 @@ export function VillageGame() {
       const input = scene.kind === "walk" ? directionFromKeys(pressed) : { dx: 0, dy: 0 };
       moving = input.dx !== 0 || input.dy !== 0;
       if (moving) {
-        player = step(player, input, dt, worldOf(place));
+        player = step(player, input, dt, worldOf(place, items), speedFactor(upgrades.speed));
         facing = facingOf(input.dx, input.dy, facing);
         animTime += dt;
       }

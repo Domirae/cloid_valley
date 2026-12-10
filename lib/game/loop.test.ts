@@ -82,6 +82,24 @@ describe("buyScarf", () => {
 });
 
 describe("optionsOf", () => {
+  it("공장에는 아직 올릴 수 있는 업그레이드가 선택지로 붙는다", () => {
+    const o = optionsOf(stats(), building("lg-factory"), [], { battery: 3, speed: 0 });
+    expect(o.map((x) => [x.id, x.kind])).toEqual([["work", undefined], ["upgrade", "speed"], ["exit", undefined]]);
+  });
+
+  it("배터리 용량 단계가 높으면 일의 소모량이 줄어든다", () => {
+    const r = work(stats({ battery: 100 }), "lg-factory", 1);
+    expect(r.ok && r.stats.battery).toBe(68);
+  });
+
+  it("스카프 가게에는 살 수 있는 소품이 선택지로 붙는다", () => {
+    const forSale = [{ id: "lamp", name: "스탠드", price: 90, line: "" }];
+    const o = optionsOf(stats(), building("scarf-shop"), forSale);
+    expect(o.map((x) => x.id)).toEqual(["work", "buy", "buy-item", "exit"]);
+    expect(o[2].item).toBe("lamp");
+    expect(optionsOf(stats(), building("toast-shop"), forSale).map((x) => x.id)).toEqual(["work", "exit"]);
+  });
+
   it("건물별 선택지가 있고 항상 나가기로 끝난다", () => {
     expect(optionsOf(stats(), building("toast-shop")).map((o) => o.id)).toEqual(["work", "exit"]);
     expect(optionsOf(stats(), building("resident-home")).map((o) => o.id)).toEqual(["work", "exit"]);

@@ -1,6 +1,7 @@
 // Procedural pixel art for CLOiD's room, drawn once at logical resolution.
 
 import { C, rect, seeded } from "@/lib/game/art";
+import { SHOP_ITEMS } from "@/lib/game/shop";
 import { BED, DOCK, ROOM_DOOR_MAT, ROOM_H, ROOM_W, TABLE } from "@/lib/game/room";
 
 type Ctx = CanvasRenderingContext2D;
@@ -139,7 +140,47 @@ function table(ctx: Ctx) {
   rect(ctx, x + 19, y - 11, 2, 2, "#ff9ec4");
 }
 
-export function buildRoom() {
+function wallClock(ctx: Ctx) {
+  const x = 136;
+  const y = 8;
+  rect(ctx, x - 1, y - 1, 18, 18, C.outline);
+  rect(ctx, x, y, 16, 16, C.woodLight);
+  rect(ctx, x + 2, y + 2, 12, 12, "#fff5dc");
+  rect(ctx, x + 8, y + 4, 1, 5, C.outline);
+  rect(ctx, x + 8, y + 8, 4, 1, C.outline);
+  rect(ctx, x + 2, y + 7, 1, 2, "#e2574c");
+  rect(ctx, x + 13, y + 7, 1, 2, "#e2574c");
+}
+
+function teddy(ctx: Ctx) {
+  const { x, y } = SHOP_ITEMS.find((i) => i.id === "teddy")!.solid!;
+  rect(ctx, x + 1, y + 10, 12, 2, C.shadow);
+  rect(ctx, x, y - 2, 14, 12, C.outline);
+  rect(ctx, x + 1, y - 1, 12, 10, "#c98a3d");
+  rect(ctx, x - 1, y - 6, 6, 6, C.outline);
+  rect(ctx, x + 9, y - 6, 6, 6, C.outline);
+  rect(ctx, x, y - 5, 4, 4, "#c98a3d");
+  rect(ctx, x + 10, y - 5, 4, 4, "#c98a3d");
+  rect(ctx, x + 3, y - 5, 8, 7, "#e0a85c");
+  rect(ctx, x + 5, y - 3, 1, 1, C.outline);
+  rect(ctx, x + 8, y - 3, 1, 1, C.outline);
+  rect(ctx, x + 6, y - 1, 2, 1, "#6b3f1f");
+  rect(ctx, x + 4, y + 4, 6, 3, "#e2574c");
+}
+
+function lamp(ctx: Ctx) {
+  const { x, y } = SHOP_ITEMS.find((i) => i.id === "lamp")!.solid!;
+  rect(ctx, x - 1, y + 8, 10, 2, C.shadow);
+  rect(ctx, x + 1, y + 6, 6, 3, C.outline);
+  rect(ctx, x + 2, y + 7, 4, 1, "#c8cdd6");
+  rect(ctx, x + 3, y - 14, 2, 20, C.outline);
+  rect(ctx, x + 3, y - 14, 1, 20, "#e9edf2");
+  rect(ctx, x - 3, y - 24, 14, 11, C.outline);
+  rect(ctx, x - 2, y - 23, 12, 9, "#ffd98a");
+  rect(ctx, x - 1, y - 22, 10, 2, "#fff0a0");
+}
+
+export function buildRoom(items: readonly string[] = []) {
   const base = document.createElement("canvas");
   base.width = ROOM_W;
   base.height = ROOM_H;
@@ -153,6 +194,9 @@ export function buildRoom() {
   bed(b);
   dock(b);
   mat(b);
+  if (items.includes("wall-clock")) wallClock(b);
+  if (items.includes("teddy")) teddy(b);
+  if (items.includes("lamp")) lamp(b);
 
   const front = document.createElement("canvas");
   front.width = ROOM_W;
