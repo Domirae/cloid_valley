@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { INITIAL_STATS, JOBS, SCARF_PRICE, buyScarf, optionsOf, recharge, work, type Stats } from "@/lib/game/loop";
+import { CROP_RIPE, HARVEST_BONUS, INITIAL_STATS, JOBS, SCARF_PRICE, buyScarf, jobTitle, optionsOf, recharge, work, type Stats } from "@/lib/game/loop";
 import { buildings } from "@/lib/game/village";
 
 const stats = (patch: Partial<Stats> = {}): Stats => ({ ...INITIAL_STATS, ...patch });
@@ -44,7 +44,7 @@ describe("work", () => {
 
   it("밭 돌보기는 25원, 배터리 15%이고 하루에 한 번만 된다", () => {
     const first = work(stats(), "garden");
-    expect(first.ok && [first.stats.money, first.stats.battery, first.stats.gardenDone]).toEqual([25, 85, true]);
+    expect(first.ok && [first.stats.money, first.stats.battery, first.stats.gardenDone, first.stats.crop]).toEqual([25, 85, true, 1]);
     if (!first.ok) return;
     expect(work(first.stats, "garden")).toEqual({ ok: false, message: "오늘 밭 업무는 마감. 작물도 퇴근했다" });
     // 집안일과는 따로 센다.
@@ -64,10 +64,44 @@ describe("work", () => {
   });
 });
 
+describe("밭 작물 성장", () => {
+  it("돌볼 때마다 한 단계 자라고, 다 자라기 전에는 보너스가 없다", () => {
+    let s = stats();
+    for (let day = 1; day <= CROP_RIPE; day++) {
+      const r = work(s, "garden");
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(r.stats.money - s.money).toBe(25);
+      expect(r.stats.crop).toBe(day);
+      s = recharge(r.stats);
+    }
+    expect(jobTitle("garden", s)).toBe("수확");
+  });
+
+  it("다 자란 밭을 돌보면 수확 보너스를 받고 다시 씨앗이 된다", () => {
+    const r = work(stats({ crop: CROP_RIPE }), "garden");
+    expect(r.ok && [r.stats.money, r.stats.crop]).toEqual([25 + HARVEST_BONUS, 0]);
+  });
+
+  it("수확도 하루에 한 번이고, 다른 일은 작물에 영향이 없다", () => {
+    const first = work(stats({ crop: CROP_RIPE }), "garden");
+    if (!first.ok) throw new Error("수확 실패");
+    expect(work(first.stats, "garden").ok).toBe(false);
+    const other = work(stats({ crop: 2 }), "toast-shop");
+    expect(other.ok && other.stats.crop).toBe(2);
+  });
+
+  it("일 이름은 다 자랐을 때만 수확으로 바뀐다", () => {
+    expect(jobTitle("garden", stats({ crop: CROP_RIPE - 1 }))).toBe("밭 돌보기");
+    expect(jobTitle("toast-shop", stats({ crop: CROP_RIPE }))).toBe("빵 굽기 돕기");
+  });
+});
+
 describe("recharge", () => {
   it("배터리 100%, 날짜 +1, 소지금과 스카프는 그대로", () => {
-    const s = recharge(stats({ day: 1, money: 90, battery: 10, scarf: true, choreDone: true, gardenDone: true }));
-    expect(s).toEqual({ day: 2, money: 90, battery: 100, scarf: true, choreDone: false, gardenDone: false });
+    const s = recharge(stats({ day: 1, money: 90, battery: 10, scarf: true, choreDone: true, gardenDone: true, crop: 2 }));
+    // 작물은 밤새 그대로 남는다.
+    expect(s).toEqual({ day: 2, money: 90, battery: 100, scarf: true, choreDone: false, gardenDone: false, crop: 2 });
   });
 });
 

@@ -347,21 +347,35 @@ export function drawFlower(ctx: Ctx, x: number, y: number, rand: () => number) {
   rect(ctx, x, y, 1, 1, "#f5b942");
 }
 
-export function drawGarden(ctx: Ctx, r: Rect) {
+/**
+ * 밭. stage는 작물이 자란 단계다. 0은 씨앗만 묻힌 흙, 1은 새싹, 2는 자라는 중,
+ * 3 이상은 양배추와 당근이 다 자란 모습이다.
+ */
+export function drawGarden(ctx: Ctx, r: Rect, stage = 3) {
   rect(ctx, r.x, r.y, r.w, r.h, "#8a5a3b");
   for (let row = 0; row < 4; row++) {
     const y = r.y + 4 + row * 12;
     rect(ctx, r.x + 2, y + 5, r.w - 4, 2, "#6e4630");
     for (let x = r.x + 5; x < r.x + r.w - 4; x += 8) {
-      if (row % 2 === 0) {
-        // cabbage
-        rect(ctx, x - 2, y, 5, 4, "#5fae4e");
-        rect(ctx, x - 1, y + 1, 3, 2, "#8fd46e");
+      if (stage <= 0) {
+        // seed
+        rect(ctx, x, y + 3, 2, 1, "#5a3a26");
+      } else if (stage === 1) {
+        // sprout
+        rect(ctx, x, y + 2, 1, 2, "#4f9a3e");
+        rect(ctx, x - 1, y + 1, 1, 1, "#8fd46e");
+        rect(ctx, x + 1, y + 1, 1, 1, "#8fd46e");
+      } else if (row % 2 === 0) {
+        // cabbage: 2단계는 작고, 3단계는 크다
+        const big = stage >= 3;
+        rect(ctx, x - (big ? 2 : 1), y + (big ? 0 : 1), big ? 5 : 3, big ? 4 : 3, "#5fae4e");
+        rect(ctx, x - (big ? 1 : 0), y + (big ? 1 : 2), big ? 3 : 1, big ? 2 : 1, "#8fd46e");
       } else {
-        // carrot tops
-        rect(ctx, x, y, 1, 3, "#4f9a3e");
-        rect(ctx, x - 1, y + 1, 3, 1, "#6dbb4f");
-        rect(ctx, x, y + 3, 1, 1, "#f08a3c");
+        // carrot tops: 다 자라면 주황 당근 머리가 보인다
+        const big = stage >= 3;
+        rect(ctx, x, y + (big ? 0 : 1), 1, big ? 3 : 2, "#4f9a3e");
+        rect(ctx, x - 1, y + (big ? 1 : 2), 3, 1, "#6dbb4f");
+        if (big) rect(ctx, x, y + 3, 1, 1, "#f08a3c");
       }
     }
   }

@@ -4,7 +4,7 @@
 
 import { cloidSprite, CLOID_H, CLOID_W } from "@/lib/game/art";
 import { OPENING_SCENES, curtain, isLastScene, isTyped, visibleLines, type OpeningBackdrop, type OpeningState } from "@/lib/game/opening";
-import { VIEW_H, VIEW_W, UI_FONT, board, boardText, type ButtonRect } from "@/lib/game/ui";
+import { VIEW_H, VIEW_W, UI_FONT, board, boardText, drawContinueHint, type ButtonRect } from "@/lib/game/ui";
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -84,11 +84,8 @@ export function drawOpeningOverlay(ctx: Ctx, s: number, state: OpeningState, t: 
     const shown = visibleLines(scene, state.t);
     if (Math.floor(t / 400) % 2 === 0) px(16, TEXT_TOP + Math.max(0, shown.length - 1) * LINE_H, 4, 8, "#8ef0c4");
   }
-  if (typed && scene.advance === "click" && state.leaving === null && Math.floor(t / 500) % 2 === 0) {
-    ctx.font = `bold ${Math.round(6 * s)}px ${UI_FONT}`;
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#fff5dc";
-    ctx.fillText("Space 계속 ▼", Math.round((VIEW_W - 12) * s), Math.round((VIEW_H - 10) * s));
+  if (typed && scene.advance === "click" && state.leaving === null) {
+    drawContinueHint(ctx, s, VIEW_W - 12, VIEW_H - 10, "right");
   }
 
   ctx.font = `bold ${Math.round(6 * s)}px ${UI_FONT}`;
