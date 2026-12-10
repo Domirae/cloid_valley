@@ -1,7 +1,11 @@
+import { cleanOwned } from "@/lib/game/achievements";
 import type { Facing } from "@/lib/game/art";
+import { NEW_SOCIAL, cleanSocial, type Social } from "@/lib/game/favors";
 import { INITIAL_STATS, type Stats } from "@/lib/game/loop";
 import { playerBox, type Vec } from "@/lib/game/movement";
-import { ROOM_START, ROOM_WORLD } from "@/lib/game/room";
+import { ROOM_START, roomWorldOf } from "@/lib/game/room";
+import { NEW_UPGRADES, cleanUpgrades, type Upgrades } from "@/lib/game/upgrades";
+import { cleanItems } from "@/lib/game/shop";
 import { PLAYER_START, VILLAGE_WORLD, overlapsWorld, type World } from "@/lib/game/village";
 
 export const SAVE_KEY = "cloidvalley.save";
@@ -10,16 +14,16 @@ export const SAVE_BACKUP_KEY = "cloidvalley.save.bak";
 
 export type Place = "village" | "room";
 
-export type SaveData = { v: 2; stats: Stats; place: Place; player: Vec; facing: Facing };
+export type SaveData = { v: 2; stats: Stats; place: Place; player: Vec; facing: Facing; achievements: string[]; social: Social; items: string[]; upgrades: Upgrades };
 
 export type SaveStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const FACINGS: readonly string[] = ["down", "up", "left", "right"];
 
-export const NEW_GAME: SaveData = { v: 2, stats: INITIAL_STATS, place: "village", player: PLAYER_START, facing: "down" };
+export const NEW_GAME: SaveData = { v: 2, stats: INITIAL_STATS, place: "village", player: PLAYER_START, facing: "down", achievements: [], social: NEW_SOCIAL, items: [], upgrades: NEW_UPGRADES };
 
-export function worldOf(place: Place): World {
-  return place === "room" ? ROOM_WORLD : VILLAGE_WORLD;
+export function worldOf(place: Place, items: readonly string[] = []): World {
+  return place === "room" ? roomWorldOf(items) : VILLAGE_WORLD;
 }
 
 export function startOf(place: Place): Vec {
@@ -50,12 +54,14 @@ export function parseSave(raw: string): SaveData | null {
   if (typeof battery !== "number" || !Number.isFinite(battery) || battery < 0 || battery > 100) return null;
   if (typeof scarf !== "boolean" || typeof choreDone !== "boolean") return null;
   if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return null;
-  const world = worldOf(place);
+  const items = cleanItems(data.items);
+  const world = worldOf(place, items);
   if (x < 0 || x > world.width || y < 0 || y > world.height) return null;
   if (typeof data.facing !== "string" || !FACINGS.includes(data.facing)) return null;
   // 지도가 바뀌어 장애물 안에 놓인 위치는 그 장소의 시작 위치로 되돌린다.
   const player = overlapsWorld(world, playerBox({ x, y })) ? startOf(place) : { x, y };
-  return { v: 2, stats: { day, money, battery, scarf, choreDone }, place, player, facing: data.facing as Facing };
+  // achievements는 나중에 생긴 필드라 없어도 읽는다.
+  return { v: 2, stats: { day, money, battery, scarf, choreDone }, place, player, facing: data.facing as Facing, achievements: cleanOwned(data.achievements), social: cleanSocial(data.social), items, upgrades: cleanUpgrades(data.upgrades) };
 }
 
 export function loadSave(storage: SaveStorage): SaveData | null {

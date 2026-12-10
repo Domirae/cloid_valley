@@ -1,3 +1,5 @@
+import { UPGRADE_KINDS, UPGRADE_SPECS, drainFor, nextPrice, type UpgradeKind, type Upgrades } from "@/lib/game/upgrades";
+import type { ShopItem } from "@/lib/game/shop";
 import type { Building } from "@/lib/game/village";
 
 export type Stats = {
@@ -30,8 +32,8 @@ export function isJobId(id: string): id is JobId {
   return id in JOBS;
 }
 
-export function work(stats: Stats, id: JobId): Outcome {
-  const job = JOBS[id];
+export function work(stats: Stats, id: JobId, batteryLevel = 0): Outcome {
+  const job = { ...JOBS[id], drain: drainFor(JOBS[id].drain, batteryLevel) };
   if (job.oncePerDay && stats.choreDone) return { ok: false, message: "오늘은 도울 일이 없어요" };
   if (stats.battery < job.drain) return { ok: false, message: "배터리가 부족해요. 집에서 충전하세요" };
   return {
@@ -56,15 +58,24 @@ export function buyScarf(stats: Stats): Outcome {
   return { ok: true, stats: { ...stats, money: stats.money - SCARF_PRICE, scarf: true } };
 }
 
-export type OptionId = "work" | "recharge" | "buy" | "exit";
-export type Option = { id: OptionId; label: string };
+export type OptionId = "work" | "recharge" | "buy" | "buy-item" | "upgrade" | "exit";
+/** item은 buy-item 선택지가 사려는 소품 id. */
+export type Option = { id: OptionId; label: string; item?: string; kind?: UpgradeKind };
 
 const EXIT: Option = { id: "exit", label: "나가기" };
 
-export function optionsOf(stats: Stats, b: Building): Option[] {
+/** forSale은 스카프 가게에서 아직 살 수 있는 소품. */
+export function optionsOf(stats: Stats, b: Building, forSale: readonly ShopItem[] = [], upgrades?: Upgrades): Option[] {
   const options: Option[] = [];
   if (isJobId(b.id)) options.push({ id: "work", label: `일하기 (${JOBS[b.id].title})` });
   if (b.id === "cloid-home") options.push({ id: "recharge", label: "충전하기" });
   if (b.id === "scarf-shop" && !stats.scarf) options.push({ id: "buy", label: `스카프 사기 (${SCARF_PRICE}원)` });
+  if (b.id === "scarf-shop") for (const i of forSale) options.push({ id: "buy-item", label: `${i.name} 사기 (${i.price}원)`, item: i.id });
+  if (b.id === "lg-factory" && upgrades) {
+    for (const kind of UPGRADE_KINDS) {
+      const price = nextPrice(upgrades, kind);
+      if (price !== null) options.push({ id: "upgrade", label: `${UPGRADE_SPECS[kind].name} 올리기 (${UPGRADE_SPECS[kind].effect(upgrades[kind] + 1)}, ${price}원)`, kind });
+    }
+  }
   return [...options, EXIT];
 }

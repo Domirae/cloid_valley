@@ -20,6 +20,10 @@ const sample: SaveData = {
   stats: { day: 3, money: 90, battery: 60, scarf: true, choreDone: true },
   player: { x: 200, y: 300 },
   facing: "left",
+  achievements: ["first-charge"],
+  social: { affinity: { resident: 2 }, favors: { "toast-owner": "active" }, talked: ["resident"] },
+  items: ["wall-clock"],
+  upgrades: { battery: 1, speed: 2 },
 };
 
 describe("저장과 불러오기", () => {
@@ -103,18 +107,28 @@ describe("parseSave", () => {
   });
 
   it("새 게임 상태도 저장 형식에 맞는다", () => {
-    const fresh: SaveData = { v: 2, stats: INITIAL_STATS, place: "village", player: PLAYER_START, facing: "down" };
+    const fresh: SaveData = { v: 2, stats: INITIAL_STATS, place: "village", player: PLAYER_START, facing: "down", achievements: [], social: { affinity: {}, favors: {}, talked: [] }, items: [], upgrades: { battery: 0, speed: 0 } };
     expect(parseSave(JSON.stringify(fresh))).toEqual(fresh);
+  });
+
+  it("업적이 없는 옛 저장은 빈 업적으로 읽는다", () => {
+    const old = { ...sample, achievements: undefined };
+    expect(parseSave(JSON.stringify(old))?.achievements).toEqual([]);
   });
 
   it("v1 저장은 마을에 있는 것으로 읽는다", () => {
     const v1 = JSON.stringify({ v: 1, stats: sample.stats, player: sample.player, facing: sample.facing });
-    expect(parseSave(v1)).toEqual({ ...sample, place: "village" });
+    expect(parseSave(v1)).toEqual({ ...sample, place: "village", achievements: [], social: { affinity: {}, favors: {}, talked: [] }, items: [], upgrades: { battery: 0, speed: 0 } });
   });
 
   it("방 안의 저장은 방 안 위치로 읽는다", () => {
     const inRoom = { ...sample, place: "room" as const, player: { x: 90, y: 100 } };
     expect(parseSave(JSON.stringify(inRoom))).toEqual(inRoom);
+  });
+
+  it("산 소품 자리에 놓인 위치는 방 시작 위치로 바꿔 읽는다", () => {
+    const parsed = parseSave(bad({ place: "room", items: ["teddy"], player: { x: 152, y: 112 } }));
+    expect(parsed?.player).toEqual(ROOM_START);
   });
 
   it("방의 가구 안에 놓인 위치는 방 시작 위치로 바꿔 읽는다", () => {

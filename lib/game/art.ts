@@ -213,10 +213,36 @@ function cloidSide(ctx: Ctx, frame: number) {
   drawParts(ctx, arm, [[9 + swing, 15 + b, 2, 1, C.whiteShade]]);
 }
 
+/** 클로이드가 두른 것. 불리언 하나만 주면 스카프 여부로 읽는다. */
+export type CloidLook = { scarf?: boolean; hat?: boolean; badge?: boolean };
+
+const HAT = { fill: "#f2c230", light: "#fff0a0", dark: "#c9971c" };
+const BADGE = { fill: "#e2574c", light: "#ffb3a8" };
+
+/** 머리 윗부분을 덮는 노란 모자. 화면 윗줄은 가리지만 눈은 그대로 보인다. */
+function hat(ctx: Ctx, frame: number, side: boolean) {
+  const b = frame;
+  const x = side ? 4 : 3;
+  const w = side ? 11 : 12;
+  rect(ctx, x, 1 + b, w, 2, HAT.fill);
+  rect(ctx, x + 1, 1 + b, w - 4, 1, HAT.light);
+  rect(ctx, x, 3 + b, w, 1, HAT.dark);
+}
+
+/** 가슴 왼쪽에 다는 작은 하트 배지. */
+function badge(ctx: Ctx, frame: number) {
+  const b = frame;
+  const x = 6;
+  rect(ctx, x, 12 + b, 3, 2, BADGE.fill);
+  rect(ctx, x, 12 + b, 1, 1, BADGE.light);
+  rect(ctx, x + 1, 14 + b, 1, 1, BADGE.fill);
+}
+
 const cloidCache = new Map<string, HTMLCanvasElement>();
 
-export function cloidSprite(facing: Facing, frame: number, scarf = false, focused = false) {
-  const key = `${facing}-${frame}-${scarf}-${focused}`;
+export function cloidSprite(facing: Facing, frame: number, look: boolean | CloidLook = false, focused = false) {
+  const { scarf = false, hat: wearHat = false, badge: wearBadge = false } = typeof look === "boolean" ? { scarf: look } : look;
+  const key = `${facing}-${frame}-${scarf}-${wearHat}-${wearBadge}-${focused}`;
   let sprite = cloidCache.get(key);
   if (sprite) return sprite;
   sprite = document.createElement("canvas");
@@ -225,17 +251,22 @@ export function cloidSprite(facing: Facing, frame: number, scarf = false, focuse
   const ctx = sprite.getContext("2d")!;
   if (facing === "down") {
     cloidFront(ctx, frame, false, focused);
+    if (wearBadge) badge(ctx, frame);
     if (scarf) scarfFront(ctx, frame, false);
+    if (wearHat) hat(ctx, frame, false);
   } else if (facing === "up") {
     cloidFront(ctx, frame, true, false);
     if (scarf) scarfFront(ctx, frame, true);
+    if (wearHat) hat(ctx, frame, false);
   } else {
     if (facing === "left") {
       ctx.translate(CLOID_W, 0);
       ctx.scale(-1, 1);
     }
     cloidSide(ctx, frame);
+    if (wearBadge) badge(ctx, frame);
     if (scarf) scarfSide(ctx, frame);
+    if (wearHat) hat(ctx, frame, true);
   }
   cloidCache.set(key, sprite);
   return sprite;

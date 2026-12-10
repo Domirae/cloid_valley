@@ -55,10 +55,10 @@ function blocked(p: Vec, world: World) {
 }
 
 /** Moves each axis separately so the player slides along walls instead of sticking. */
-export function step(p: Vec, input: Input, dt: number, world: World = VILLAGE_WORLD): Vec {
+export function step(p: Vec, input: Input, dt: number, world: World = VILLAGE_WORLD, speed = 1): Vec {
   const len = Math.hypot(input.dx, input.dy);
   if (len === 0) return p;
-  const dist = SPEED * Math.min(dt, 0.05);
+  const dist = SPEED * speed * Math.min(dt, 0.05);
   let next = p;
   const tryX = { x: next.x + (input.dx / len) * dist, y: next.y };
   if (!blocked(tryX, world)) next = tryX;
