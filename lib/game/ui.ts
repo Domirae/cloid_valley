@@ -292,3 +292,21 @@ export function drawTitle(ctx: Ctx, s: number, sel: number, canContinue: boolean
     ctx.globalAlpha = 1;
   });
 }
+
+/** HUD 왼쪽의 작은 스피커 아이콘. 꺼져 있으면 빗금이 그어진다. */
+export function drawSpeaker(ctx: Ctx, s: number, muted: boolean) {
+  const x = VIEW_W - 6 - 94 - 18;
+  const y = 6;
+  board(ctx, s, x, y, 16, 16);
+  const px = x + 3;
+  const py = y + 4;
+  rectS(ctx, s, px, py + 3, 3, 4, CREAM);
+  rectS(ctx, s, px + 3, py + 2, 1, 6, CREAM);
+  rectS(ctx, s, px + 4, py + 1, 1, 8, CREAM);
+  if (muted) {
+    for (let i = 0; i < 6; i++) rectS(ctx, s, px + 6 + i, py + 2 + i, 1, 1, "#ff9b86");
+  } else {
+    rectS(ctx, s, px + 7, py + 3, 1, 4, CREAM);
+    rectS(ctx, s, px + 9, py + 1, 1, 8, CREAM);
+  }
+}
