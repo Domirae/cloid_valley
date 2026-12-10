@@ -212,12 +212,12 @@ export function drawGrass(ctx: Ctx, w: number, h: number, rand: () => number) {
   }
 }
 
+/** Pebble speckles over an already-filled dirt area. */
 export function drawDirt(ctx: Ctx, r: Rect, rand: () => number) {
-  rect(ctx, r.x, r.y, r.w, r.h, C.dirt);
   for (let i = 0; i < (r.w * r.h) / 30; i++) {
     const x = r.x + Math.floor(rand() * r.w);
     const y = r.y + Math.floor(rand() * r.h);
-    rect(ctx, x, y, rand() < 0.5 ? 2 : 1, 1, rand() < 0.6 ? C.dirtDark : C.dirtLight);
+    rect(ctx, x, y, 1, 1, rand() < 0.6 ? C.dirtDark : C.dirtLight);
   }
 }
 

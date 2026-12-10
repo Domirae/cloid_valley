@@ -51,13 +51,13 @@ const LAMPS: Vec[] = [
 
 /** Paths from each door to the nearest main road. */
 const DOOR_PATHS: Rect[] = [
-  { x: 80, y: 112, w: 16, h: 80 },
-  { x: 260, y: 120, w: 16, h: 72 },
-  { x: 494, y: 120, w: 20, h: 72 },
+  { x: 80, y: 112, w: 16, h: 82 },
+  { x: 260, y: 120, w: 16, h: 74 },
+  { x: 494, y: 120, w: 20, h: 74 },
   { x: 80, y: 328, w: 16, h: 24 },
-  { x: 80, y: 340, w: 224, h: 12 },
+  { x: 80, y: 340, w: 226, h: 12 },
   { x: 488, y: 328, w: 16, h: 24 },
-  { x: 336, y: 340, w: 168, h: 12 },
+  { x: 334, y: 340, w: 170, h: 12 },
 ];
 
 /** Where each building's name board sits, as an offset from its top edge. */
@@ -81,20 +81,14 @@ function buildGround() {
   const rand = seeded(7);
   drawGrass(ctx, MAP_WIDTH, MAP_HEIGHT, rand);
   const paths = [ROAD_H, ROAD_V, ...DOOR_PATHS];
-  for (const p of paths) drawDirt(ctx, p, rand);
+  // Fill, outline, then repaint every interior so outlines only remain where a
+  // path meets grass, and add the pebble texture last.
+  ctx.fillStyle = C.dirt;
+  for (const p of paths) ctx.fillRect(p.x, p.y, p.w, p.h);
   for (const p of paths) drawPathEdge(ctx, p);
-  // repaint path interiors so edges only show where a path meets grass
-  for (const p of paths) {
-    ctx.fillStyle = C.dirt;
-    for (const q of paths) {
-      if (p === q || !intersects(p, q)) continue;
-      const x = Math.max(p.x, q.x) + 1;
-      const y = Math.max(p.y, q.y) + 1;
-      const w = Math.min(p.x + p.w, q.x + q.w) - x - 1;
-      const h = Math.min(p.y + p.h, q.y + q.h) - y - 1;
-      if (w > 0 && h > 0) ctx.fillRect(x, y, w, h);
-    }
-  }
+  ctx.fillStyle = C.dirt;
+  for (const p of paths) ctx.fillRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2);
+  for (const p of paths) drawDirt(ctx, { x: p.x + 1, y: p.y + 1, w: p.w - 2, h: p.h - 2 }, rand);
   drawPlaza(ctx, PLAZA.cx, PLAZA.cy, PLAZA.r);
   drawGarden(ctx, GARDEN);
 
@@ -183,7 +177,7 @@ export function VillageGame() {
 
     const pressed = new Set<string>();
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!isMovementKey(e.code)) return;
+      if (!isMovementKey(e.code) || e.ctrlKey || e.metaKey || e.altKey) return;
       e.preventDefault();
       pressed.add(e.code);
     };
