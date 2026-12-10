@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+
+import { INITIAL_STATS, JOBS, SCARF_PRICE, buyScarf, optionsOf, recharge, work, type Stats } from "@/lib/game/loop";
+import { buildings } from "@/lib/game/village";
+
+const stats = (patch: Partial<Stats> = {}): Stats => ({ ...INITIAL_STATS, ...patch });
+const building = (id: string) => buildings.find((b) => b.id === id)!;
+
+describe("아르바이트 표", () => {
+  it("급여, 배터리 소모, 횟수가 승인된 표와 같다", () => {
+    expect(JOBS["toast-shop"]).toMatchObject({ pay: 30, drain: 20, oncePerDay: false });
+    expect(JOBS["resident-home"]).toMatchObject({ pay: 20, drain: 10, oncePerDay: true });
+    expect(JOBS["lg-factory"]).toMatchObject({ pay: 60, drain: 40, oncePerDay: false });
+  });
+});
+
+describe("work", () => {
+  it("급여를 받고 배터리가 줄어든다", () => {
+    const r = work(stats(), "toast-shop");
+    expect(r.ok && r.stats).toMatchObject({ money: 30, battery: 80 });
+  });
+
+  it("배터리가 소모량보다 적으면 시작하지 않고 안내한다", () => {
+    const s = stats({ battery: 30 });
+    const r = work(s, "lg-factory");
+    expect(r).toEqual({ ok: false, message: "배터리가 부족해요. 집에서 충전하세요" });
+  });
+
+  it("배터리가 소모량과 같으면 일할 수 있고 0%까지만 내려간다", () => {
+    const r = work(stats({ battery: 40 }), "lg-factory");
+    expect(r.ok && r.stats.battery).toBe(0);
+  });
+
+  it("집안일은 하루에 한 번만 된다", () => {
+    const first = work(stats(), "resident-home");
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(first.stats.choreDone).toBe(true);
+    expect(work(first.stats, "resident-home")).toEqual({ ok: false, message: "오늘은 도울 일이 없어요" });
+    expect(work(recharge(first.stats), "resident-home").ok).toBe(true);
+  });
+
+  it("토스트 가게와 LG 공장은 횟수 제한이 없다", () => {
+    let s = stats();
+    for (let i = 0; i < 5; i++) {
+      const r = work(s, "toast-shop");
+      if (!r.ok) break;
+      s = r.stats;
+    }
+    expect(s.money).toBe(150);
+    expect(s.battery).toBe(0);
+  });
+});
+
+describe("recharge", () => {
+  it("배터리 100%, 날짜 +1, 소지금과 스카프는 그대로", () => {
+    const s = recharge(stats({ day: 1, money: 90, battery: 10, scarf: true, choreDone: true }));
+    expect(s).toEqual({ day: 2, money: 90, battery: 100, scarf: true, choreDone: false });
+  });
+});
+
+describe("buyScarf", () => {
+  it("150원 이상이면 150원이 빠지고 스카프를 갖는다", () => {
+    const r = buyScarf(stats({ money: 170 }));
+    expect(r.ok && r.stats).toMatchObject({ money: 20, scarf: true });
+    expect(SCARF_PRICE).toBe(150);
+  });
+
+  it("정확히 150원이어도 살 수 있다", () => {
+    const r = buyScarf(stats({ money: 150 }));
+    expect(r.ok && r.stats.money).toBe(0);
+  });
+
+  it("150원 미만이면 사지 않고 안내한다", () => {
+    expect(buyScarf(stats({ money: 149 }))).toEqual({ ok: false, message: "돈이 조금 부족해요" });
+  });
+
+  it("이미 샀으면 다시 살 수 없다", () => {
+    expect(buyScarf(stats({ money: 500, scarf: true }))).toEqual({ ok: false, message: "이미 스카프를 가지고 있어요" });
+  });
+});
+
+describe("optionsOf", () => {
+  it("건물별 선택지가 있고 항상 나가기로 끝난다", () => {
+    expect(optionsOf(stats(), building("toast-shop")).map((o) => o.id)).toEqual(["work", "exit"]);
+    expect(optionsOf(stats(), building("resident-home")).map((o) => o.id)).toEqual(["work", "exit"]);
+    expect(optionsOf(stats(), building("lg-factory")).map((o) => o.id)).toEqual(["work", "exit"]);
+    expect(optionsOf(stats(), building("cloid-home")).map((o) => o.id)).toEqual(["recharge", "exit"]);
+    expect(optionsOf(stats(), building("scarf-shop")).map((o) => o.id)).toEqual(["buy", "exit"]);
+  });
+
+  it("스카프를 산 뒤에는 스카프 가게에 구매 선택지가 없다", () => {
+    expect(optionsOf(stats({ scarf: true }), building("scarf-shop")).map((o) => o.id)).toEqual(["exit"]);
+  });
+});

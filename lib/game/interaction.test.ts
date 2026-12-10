@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { BATTERY_COLORS, batteryTone, buildingAtDoor, greetingOf } from "@/lib/game/interaction";
-import { buildings, doorOf } from "@/lib/game/village";
+import { BATTERY_COLORS, batteryTone, buildingAtDoor, greetingOf, nearNpc } from "@/lib/game/interaction";
+import { step } from "@/lib/game/movement";
+import { NPC, buildings, doorOf } from "@/lib/game/village";
 
 describe("buildingAtDoor", () => {
   it.each(buildings)("$name 문 앞에서 그 건물을 찾는다", (b) => {
@@ -34,5 +35,18 @@ describe("batteryTone", () => {
     expect(batteryTone(19)).toBe("red");
     expect(batteryTone(0)).toBe("red");
     expect(new Set(Object.values(BATTERY_COLORS)).size).toBe(3);
+  });
+});
+
+describe("주민", () => {
+  it("주민 곁에서만 말을 걸 수 있다", () => {
+    expect(nearNpc({ x: NPC.x + 10, y: NPC.y + 8 })).toBe(true);
+    expect(nearNpc({ x: NPC.x + 40, y: NPC.y })).toBe(false);
+  });
+
+  it("주민은 장애물이라 통과할 수 없다", () => {
+    let p = { x: NPC.x + 30, y: NPC.y };
+    for (let i = 0; i < 60; i++) p = step(p, { dx: -1, dy: 0 }, 0.05);
+    expect(p.x).toBeGreaterThan(NPC.x + 6);
   });
 });

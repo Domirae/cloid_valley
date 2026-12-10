@@ -1,5 +1,6 @@
-import { C } from "@/lib/game/art";
+import { C, CLOID_H, CLOID_W, cloidSprite } from "@/lib/game/art";
 import { BATTERY_COLORS, batteryTone } from "@/lib/game/interaction";
+import type { JobId } from "@/lib/game/loop";
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -89,19 +90,162 @@ export function drawBubble(ctx: Ctx, s: number, text: string, headX: number, hea
   boardText(ctx, s, text, x + w / 2, y + 6);
 }
 
-/** 화면 아래 대화창. */
-export function drawDialog(ctx: Ctx, s: number, title: string, body: string, t: number) {
+/** 화면 아래 대화창. 선택지가 있으면 목록을 그리고 선택 중인 줄에 표시한다. */
+export function drawDialog(ctx: Ctx, s: number, title: string, body: string, t: number, options: string[] = [], selected = 0) {
   const x = 60;
-  const y = 180;
+  const h = options.length > 0 ? 34 + options.length * 11 : 52;
+  const y = VIEW_H - 8 - h;
   const w = 280;
-  const h = 52;
   board(ctx, s, x, y, w, h);
   ctx.font = `bold ${Math.round(6.5 * s)}px ${UI_FONT}`;
   leftText(ctx, s, title, x + 8, y + 10, "#ffd98a");
   ctx.font = `${Math.round(6.5 * s)}px ${UI_FONT}`;
-  leftText(ctx, s, body, x + 8, y + 26, CREAM);
-  // 닫기 안내 삼각형(깜빡임)
-  if (Math.floor(t / 500) % 2 === 0) {
-    for (let i = 0; i < 4; i++) rectS(ctx, s, x + w - 16 + i, y + h - 13 + i, 8 - i * 2, 1, CREAM);
+  leftText(ctx, s, body, x + 8, y + 22, CREAM);
+  if (options.length === 0) {
+    // 닫기 안내 삼각형(깜빡임)
+    if (Math.floor(t / 500) % 2 === 0) {
+      for (let i = 0; i < 4; i++) rectS(ctx, s, x + w - 16 + i, y + h - 13 + i, 8 - i * 2, 1, CREAM);
+    }
+    return;
   }
+  options.forEach((label, i) => {
+    const cy = y + 35 + i * 11;
+    const on = i === selected;
+    if (on) {
+      rectS(ctx, s, x + 8, cy - 5, w - 16, 10, C.woodDark);
+      for (let k = 0; k < 3; k++) rectS(ctx, s, x + 11 + k, cy - 2 + k, 1, 5 - k * 2, "#ffd98a");
+    }
+    ctx.font = `${on ? "bold " : ""}${Math.round(6.5 * s)}px ${UI_FONT}`;
+    leftText(ctx, s, label, x + 20, cy, on ? "#ffd98a" : CREAM);
+  });
+}
+
+const DIM = "rgba(30, 20, 18, 0.6)";
+
+function dim(ctx: Ctx) {
+  ctx.fillStyle = DIM;
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+}
+
+/** 장면 가운데 놓이는 큰 나무 판. */
+const SCENE = { x: 70, y: 36, w: 260, h: 132 };
+
+function drawBigCloid(ctx: Ctx, s: number, x: number, y: number, k: number, frame: number, scarf: boolean, focused: boolean) {
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(cloidSprite("down", frame, scarf, focused), Math.round(x * s), Math.round(y * s), Math.round(CLOID_W * k * s), Math.round(CLOID_H * k * s));
+}
+
+function drawProp(ctx: Ctx, s: number, job: JobId, t: number, x: number, y: number) {
+  const r = (dx: number, dy: number, w: number, h: number, c: string) => rectS(ctx, s, x + dx, y + dy, w, h, c);
+  if (job === "toast-shop") {
+    // 오븐 위에서 부풀어 오르는 식빵과 김
+    r(-2, 30, 64, 6, C.outline);
+    r(-1, 31, 62, 4, "#8d93a3");
+    const rise = Math.round(Math.sin(t * 4) * 1.5);
+    for (let i = 0; i < 2; i++) {
+      const bx = 6 + i * 28;
+      r(bx - 1, 12 - rise, 26, 19, C.outline);
+      r(bx, 13 - rise, 24, 17, "#e9b25f");
+      r(bx + 2, 14 - rise, 20, 3, "#f6d28f");
+      r(bx, 24 - rise, 24, 6, "#c98a3d");
+    }
+    for (let i = 0; i < 3; i++) {
+      const sy = ((t * 14 + i * 9) % 20) | 0;
+      r(10 + i * 18, 8 - sy, 2, 3, "rgba(255,255,255,0.7)");
+    }
+  } else if (job === "resident-home") {
+    // 바닥을 닦는 걸레와 양동이
+    r(0, 34, 70, 3, C.dirt);
+    const mx = Math.round(Math.sin(t * 5) * 14) + 20;
+    r(mx + 14, 0, 3, 28, C.outline);
+    r(mx + 15, 1, 1, 26, C.woodLight);
+    r(mx + 4, 27, 24, 8, C.outline);
+    r(mx + 5, 28, 22, 6, "#f4ead8");
+    r(mx + 5, 33, 22, 1, "#d9cfcb");
+    r(52, 18, 16, 17, C.outline);
+    r(53, 19, 14, 15, "#6fa8dc");
+    r(53, 19, 14, 2, "#a8d2f0");
+    for (let i = 0; i < 3; i++) {
+      if (Math.floor(t * 5 + i * 2) % 4 === 0) r(mx - 4 + i * 18, 30 - i * 2, 2, 2, "#fff8c0");
+    }
+  } else {
+    // 컨베이어 위를 지나가는 부품과 돌아가는 톱니
+    r(-2, 30, 70, 8, C.outline);
+    r(-1, 31, 68, 6, "#8d93a3");
+    const off = Math.floor(t * 10) % 8;
+    for (let i = 0; i < 9; i++) r(i * 8 - off + 2, 33, 4, 2, "#6c7283");
+    const px = ((t * 22) % 70) - 4;
+    if (px > -2 && px < 62) {
+      r(px, 21, 10, 9, C.outline);
+      r(px + 1, 22, 8, 7, "#e2574c");
+      r(px + 1, 22, 8, 2, "#f08a80");
+    }
+    const f = Math.floor(t * 6) % 2;
+    r(24, 0, 16, 16, C.outline);
+    r(26, 2, 12, 12, "#c8cbd3");
+    r(29, 5, 6, 6, C.outline);
+    if (f) {
+      r(22, 6, 3, 4, "#c8cbd3"); r(39, 6, 3, 4, "#c8cbd3"); r(30, -2, 4, 3, "#c8cbd3"); r(30, 15, 4, 3, "#c8cbd3");
+    } else {
+      r(23, 3, 3, 3, "#c8cbd3"); r(38, 3, 3, 3, "#c8cbd3"); r(23, 11, 3, 3, "#c8cbd3"); r(38, 11, 3, 3, "#c8cbd3");
+    }
+  }
+}
+
+/** 일하는 장면: 집중한 표정의 클로이드와 장소별 작업, 진행 막대. progress는 0–1. */
+export function drawWorkScene(ctx: Ctx, s: number, title: string, job: JobId, progress: number, t: number, scarf: boolean) {
+  dim(ctx);
+  const { x, y, w, h } = SCENE;
+  board(ctx, s, x, y, w, h);
+  ctx.font = `bold ${Math.round(7.5 * s)}px ${UI_FONT}`;
+  boardText(ctx, s, `${title} 중...`, x + w / 2, y + 12);
+  drawBigCloid(ctx, s, x + 36, y + 24, 2, Math.floor(t * 4) % 2, scarf, true);
+  drawProp(ctx, s, job, t, x + 130, y + 36);
+  const bx = x + 20;
+  const by = y + h - 22;
+  const bw = w - 40;
+  rectS(ctx, s, bx - 1, by - 1, bw + 2, 10, C.outline);
+  rectS(ctx, s, bx, by, bw, 8, "#2a1d1f");
+  rectS(ctx, s, bx + 1, by + 1, Math.round((bw - 2) * Math.min(1, progress)), 6, "#f2c230");
+}
+
+/** 결과 화면: 받은 급여와 줄어든 배터리를 크게 보여 준다. */
+export function drawResult(ctx: Ctx, s: number, title: string, pay: number, drain: number, t: number, scarf: boolean) {
+  dim(ctx);
+  const { x, y, w, h } = SCENE;
+  board(ctx, s, x, y, w, h);
+  ctx.font = `bold ${Math.round(7.5 * s)}px ${UI_FONT}`;
+  boardText(ctx, s, `${title} 끝! 수고했어요`, x + w / 2, y + 12);
+  drawBigCloid(ctx, s, x + 24, y + 26, 2, 0, scarf, false);
+  ctx.font = `bold ${Math.round(15 * s)}px ${UI_FONT}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = C.woodDark;
+  ctx.fillText(`+${pay}원`, Math.round((x + 100) * s), Math.round((y + 50) * s) + Math.round(s));
+  ctx.fillStyle = "#ffd75a";
+  ctx.fillText(`+${pay}원`, Math.round((x + 100) * s), Math.round((y + 50) * s));
+  ctx.font = `bold ${Math.round(10 * s)}px ${UI_FONT}`;
+  ctx.fillStyle = C.woodDark;
+  ctx.fillText(`배터리 −${drain}%`, Math.round((x + 100) * s), Math.round((y + 80) * s) + Math.round(s));
+  ctx.fillStyle = "#ff9b86";
+  ctx.fillText(`배터리 −${drain}%`, Math.round((x + 100) * s), Math.round((y + 80) * s));
+  if (Math.floor(t / 500) % 2 === 0) {
+    ctx.font = `${Math.round(6 * s)}px ${UI_FONT}`;
+    boardText(ctx, s, "Space 계속", x + w / 2, y + h - 10);
+  }
+}
+
+/** 날짜가 넘어가는 연출. progress는 0–1이고 가운데 구간에서 화면이 가장 어둡다. */
+export function drawDayTransition(ctx: Ctx, s: number, day: number, progress: number) {
+  const alpha = Math.min(1, Math.min(progress, 1 - progress) * 4);
+  ctx.fillStyle = `rgba(20, 14, 16, ${alpha.toFixed(3)})`;
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  if (alpha < 0.6) return;
+  ctx.globalAlpha = Math.min(1, (alpha - 0.6) / 0.4);
+  ctx.font = `bold ${Math.round(16 * s)}px ${UI_FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#fff5dc";
+  ctx.fillText(progress < 0.35 ? "충전 중..." : `${day}일차`, Math.round((VIEW_W / 2) * s), Math.round((VIEW_H / 2) * s));
+  ctx.globalAlpha = 1;
 }

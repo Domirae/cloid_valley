@@ -75,9 +75,16 @@ export const fences: Rect[] = [
 /** Vegetable garden inside the fenced patch near the resident home. */
 export const GARDEN: Rect = { x: 156, y: 270, w: 60, h: 52 };
 
+/** The resident stands on the grass beside the resident home's door path; (x, y) is the bottom center. */
+export const NPC = { id: "resident", name: "보리", x: 116, y: 336 };
+
+export function npcBox(): Rect {
+  return { x: NPC.x - 6, y: NPC.y - 4, w: 12, h: 4 };
+}
+
 export const PLAYER_START = { x: 320, y: 214 };
 
-export const solids: Rect[] = [...buildings, ...trees.map(trunkOf), ...fences];
+export const solids: Rect[] = [...buildings, ...trees.map(trunkOf), ...fences, npcBox()];
 
 export function intersects(a: Rect, b: Rect) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
