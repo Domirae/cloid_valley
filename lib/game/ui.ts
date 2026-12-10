@@ -249,3 +249,46 @@ export function drawDayTransition(ctx: Ctx, s: number, day: number, progress: nu
   ctx.fillText(progress < 0.35 ? "충전 중..." : `${day}일차`, Math.round((VIEW_W / 2) * s), Math.round((VIEW_H / 2) * s));
   ctx.globalAlpha = 1;
 }
+
+export type ButtonRect = { x: number; y: number; w: number; h: number };
+
+/** 타이틀 버튼 위치(논리 좌표). 0은 새 게임, 1은 이어하기. */
+export const TITLE_BUTTONS: ButtonRect[] = [
+  { x: 140, y: 158, w: 120, h: 24 },
+  { x: 140, y: 188, w: 120, h: 24 },
+];
+
+/** 대화창 선택지 줄의 위치. drawDialog와 같은 배치를 쓴다. */
+export function dialogOptionRects(count: number): ButtonRect[] {
+  const h = 34 + count * 11;
+  const y = VIEW_H - 8 - h;
+  return Array.from({ length: count }, (_, i) => ({ x: 68, y: y + 35 + i * 11 - 5, w: 264, h: 10 }));
+}
+
+/** 타이틀 화면: 마을 위에 로고 간판과 두 버튼을 얹는다. */
+export function drawTitle(ctx: Ctx, s: number, sel: number, canContinue: boolean) {
+  ctx.fillStyle = "rgba(30, 20, 18, 0.25)";
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+
+  // 로고 간판
+  board(ctx, s, 80, 14, 240, 52);
+  ctx.font = `bold ${Math.round(22 * s)}px ${UI_FONT}`;
+  boardText(ctx, s, "클로이드밸리", 200, 36);
+  board(ctx, s, 140, 52, 120, 16);
+  ctx.font = `bold ${Math.round(7 * s)}px ${UI_FONT}`;
+  boardText(ctx, s, "CLOiD VALLEY", 200, 60);
+
+  const labels = ["새 게임", "이어하기"];
+  TITLE_BUTTONS.forEach((b, i) => {
+    const disabled = i === 1 && !canContinue;
+    ctx.globalAlpha = disabled ? 0.45 : 1;
+    board(ctx, s, b.x, b.y, b.w, b.h);
+    if (i === sel && !disabled) {
+      rectS(ctx, s, b.x + 2, b.y + 2, b.w - 4, b.h - 4, C.woodLight);
+      for (let k = 0; k < 4; k++) rectS(ctx, s, b.x + 8 + k, b.y + b.h / 2 - 4 + k, 1, 8 - k * 2, "#fff5dc");
+    }
+    ctx.font = `bold ${Math.round(9 * s)}px ${UI_FONT}`;
+    boardText(ctx, s, labels[i], b.x + b.w / 2, b.y + b.h / 2);
+    ctx.globalAlpha = 1;
+  });
+}

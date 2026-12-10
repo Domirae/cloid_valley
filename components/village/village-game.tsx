@@ -25,7 +25,8 @@ import {
 import { NPC_GREETING, buildingAtDoor, greetingOf, nearNpc } from "@/lib/game/interaction";
 import { INITIAL_STATS, JOBS, buyScarf, isJobId, optionsOf, recharge, work, type JobId, type Option, type Stats } from "@/lib/game/loop";
 import { directionFromKeys, isMovementKey, step, type Vec } from "@/lib/game/movement";
-import { UI_FONT, VIEW_H, VIEW_W, board, boardText, drawBubble, drawDayTransition, drawDialog, drawHud, drawResult, drawWorkScene } from "@/lib/game/ui";
+import { NEW_GAME, loadSave, writeSave, type SaveData } from "@/lib/game/save";
+import { TITLE_BUTTONS, UI_FONT, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBubble, drawDayTransition, drawDialog, drawHud, drawResult, drawWorkScene } from "@/lib/game/ui";
 import {
   GARDEN,
   NPC,
@@ -129,7 +130,12 @@ function facingOf(dx: number, dy: number, prev: Facing): Facing {
 const WORK_SECONDS = 3.5;
 const DAY_SECONDS = 2.4;
 
+/** 걷는 동안 진행을 저장하는 간격(밀리초). */
+const AUTOSAVE_MS = 3000;
+
 type Scene =
+  | { kind: "title"; sel: number }
+  | { kind: "confirm"; sel: number }
   | { kind: "walk" }
   | { kind: "menu"; title: string; body: string; options: Option[]; sel: number; building: Building | null }
   | { kind: "work"; job: JobId; building: Building; elapsed: number; next: Stats }
@@ -167,7 +173,75 @@ export function VillageGame() {
     let player: Vec = PLAYER_START;
     const pressed = new Set<string>();
     let stats: Stats = INITIAL_STATS;
-    let scene: Scene = { kind: "walk" };
+    let facing: Facing = "down";
+    let scene: Scene = { kind: "title", sel: 0 };
+
+    const store = (() => {
+      try {
+        return window.localStorage;
+      } catch {
+        return null;
+      }
+    })();
+    const readSave = () => (store ? loadSave(store) : null);
+    const saved = readSave();
+    let lastSave = performance.now();
+
+    const playing = () => scene.kind !== "title" && scene.kind !== "confirm";
+    const persist = () => {
+      lastSave = performance.now();
+      if (store && playing()) writeSave(store, { v: 1, stats, player, facing });
+    };
+
+    const startGame = (data: SaveData) => {
+      stats = data.stats;
+      player = data.player;
+      facing = data.facing;
+      pressed.clear();
+      scene = { kind: "walk" };
+      persist();
+    };
+
+    const activateTitle = (index: number) => {
+      if (index === 0) {
+        if (saved) scene = { kind: "confirm", sel: 0 };
+        else startGame(NEW_GAME);
+      } else if (saved) {
+        startGame(saved);
+      }
+    };
+
+    const activateConfirm = (index: number) => {
+      if (index === 1) startGame(NEW_GAME);
+      else scene = { kind: "title", sel: 0 };
+    };
+
+    const toLogical = (e: MouseEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      return { x: ((e.clientX - rect.left) / rect.width) * VIEW_W, y: ((e.clientY - rect.top) / rect.height) * VIEW_H };
+    };
+    const hit = (rects: { x: number; y: number; w: number; h: number }[], p: Vec) =>
+      rects.findIndex((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
+    const menuRects = () => (scene.kind === "confirm" ? dialogOptionRects(2) : TITLE_BUTTONS);
+    const onMouseMove = (e: MouseEvent) => {
+      if (scene.kind !== "title" && scene.kind !== "confirm") return;
+      const i = hit(menuRects(), toLogical(e));
+      if (i >= 0 && !(scene.kind === "title" && i === 1 && !saved)) scene = { ...scene, sel: i };
+    };
+    const onClick = (e: MouseEvent) => {
+      if (scene.kind !== "title" && scene.kind !== "confirm") return;
+      const i = hit(menuRects(), toLogical(e));
+      if (i < 0) return;
+      if (scene.kind === "title") activateTitle(i);
+      else activateConfirm(i);
+    };
+    canvas.addEventListener("mousemove", onMouseMove);
+    canvas.addEventListener("click", onClick);
+    const onHide = () => {
+      if (document.visibilityState === "hidden") persist();
+    };
+    window.addEventListener("pagehide", persist);
+    document.addEventListener("visibilitychange", onHide);
 
     const openMenu = (building: Building, body = greetingOf(building)) => {
       scene = { kind: "menu", title: building.name, body, options: optionsOf(stats, building), sel: 0, building };
@@ -192,6 +266,7 @@ export function VillageGame() {
         const r = buyScarf(stats);
         if (r.ok) {
           stats = r.stats;
+          persist();
           openMenu(building, "스카프를 샀어요! 정말 잘 어울려요.");
         } else {
           openMenu(building, r.message);
@@ -201,6 +276,24 @@ export function VillageGame() {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (scene.kind === "title" || scene.kind === "confirm") {
+        const accept = e.code === "Space" || e.code === "KeyE" || e.code === "Enter" || e.code === "NumpadEnter";
+        const delta = e.code === "ArrowUp" || e.code === "KeyW" ? -1 : e.code === "ArrowDown" || e.code === "KeyS" ? 1 : 0;
+        if (!accept && delta === 0 && e.code !== "Escape") return;
+        e.preventDefault();
+        if (e.repeat) return;
+        if (scene.kind === "title") {
+          if (delta !== 0 && saved) scene = { kind: "title", sel: (scene.sel + delta + 2) % 2 };
+          else if (accept) activateTitle(scene.sel);
+        } else if (delta !== 0) {
+          scene = { kind: "confirm", sel: (scene.sel + delta + 2) % 2 };
+        } else if (accept) {
+          activateConfirm(scene.sel);
+        } else {
+          scene = { kind: "title", sel: 0 };
+        }
+        return;
+      }
       const confirm = e.code === "Space" || e.code === "KeyE";
       if (confirm || e.code === "Escape") {
         if (confirm) e.preventDefault();
@@ -243,7 +336,6 @@ export function VillageGame() {
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
 
-    let facing: Facing = "down";
     let moving = false;
     let animTime = 0;
     let last = performance.now();
@@ -274,6 +366,14 @@ export function VillageGame() {
 
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
+
+      if (scene.kind === "title" || scene.kind === "confirm") {
+        drawTitle(ctx, scale, scene.kind === "title" ? scene.sel : -1, saved !== null);
+        if (scene.kind === "confirm") {
+          drawDialog(ctx, scale, "새 게임", "처음부터 다시 시작할까요? 지금 진행은 사라져요", t, ["취소", "처음부터 시작"], scene.sel);
+        }
+        return;
+      }
 
       // Name boards and UI text at device resolution so Hangul stays sharp.
       ctx.font = `bold ${Math.round(6 * scale)}px ${UI_FONT}`;
@@ -312,6 +412,7 @@ export function VillageGame() {
         const elapsed = scene.elapsed + dt;
         if (elapsed >= WORK_SECONDS) {
           stats = scene.next;
+          persist();
           scene = { kind: "result", job: scene.job, building: scene.building, pay: JOBS[scene.job].pay, drain: JOBS[scene.job].drain };
         } else {
           scene = { ...scene, elapsed };
@@ -319,7 +420,10 @@ export function VillageGame() {
       } else if (scene.kind === "day") {
         const elapsed = scene.elapsed + dt;
         const applied = scene.applied || elapsed / DAY_SECONDS >= 0.35;
-        if (applied && !scene.applied) stats = recharge(stats);
+        if (applied && !scene.applied) {
+          stats = recharge(stats);
+          persist();
+        }
         if (elapsed >= DAY_SECONDS) openMenu(scene.building, "배터리가 가득 찼어요! 오늘도 힘내요.");
         else scene = { ...scene, elapsed, applied };
       }
@@ -330,6 +434,7 @@ export function VillageGame() {
         facing = facingOf(input.dx, input.dy, facing);
         animTime += dt;
       }
+      if (scene.kind === "walk" && t - lastSave >= AUTOSAVE_MS) persist();
       render(t);
       raf = requestAnimationFrame(tick);
     };
@@ -342,6 +447,10 @@ export function VillageGame() {
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("village:teleport", onTeleport);
+      canvas.removeEventListener("mousemove", onMouseMove);
+      canvas.removeEventListener("click", onClick);
+      window.removeEventListener("pagehide", persist);
+      document.removeEventListener("visibilitychange", onHide);
     };
   }, []);
 
