@@ -1,4 +1,4 @@
-import { buildings, doorOf, type Building } from "@/lib/game/village";
+import { NPC, buildings, doorOf, type Building } from "@/lib/game/village";
 import type { Vec } from "@/lib/game/movement";
 
 /** 문 앞 판정 범위: 문 중심에서 좌우 이 거리 안, 문 아래로 이 거리 안. */
@@ -38,3 +38,13 @@ export function batteryTone(percent: number): BatteryTone {
   if (percent >= 20) return "yellow";
   return "red";
 }
+
+const NPC_REACH_X = 20;
+const NPC_REACH_Y = 18;
+
+/** 주민 곁에 서 있는지. 주민은 장애물이라 앞뒤 어디서든 말을 걸 수 있다. */
+export function nearNpc(p: Vec) {
+  return Math.abs(p.x - NPC.x) <= NPC_REACH_X && Math.abs(p.y - NPC.y) <= NPC_REACH_Y;
+}
+
+export const NPC_GREETING = "안녕, 클로이드! 오늘도 마을이 참 평화롭지?";

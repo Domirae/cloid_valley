@@ -70,7 +70,7 @@ function drawParts(ctx: Ctx, outlined: Part[], details: Part[]) {
   for (const [x, y, w, h, c] of details) rect(ctx, x, y, w, h, c);
 }
 
-function cloidFront(ctx: Ctx, frame: number, back: boolean) {
+function cloidFront(ctx: Ctx, frame: number, back: boolean, focused: boolean) {
   const b = frame; // upper body bob while rolling
   const outlined: Part[] = [
     // wheels peek out under the platform corners
@@ -112,12 +112,23 @@ function cloidFront(ctx: Ctx, frame: number, back: boolean) {
       // black display face with happy ^ ^ eyes
       [3, 2 + b, 12, 5, C.screen],
       [4, 2 + b, 3, 1, C.screenShine],
-      [5, 4 + b, 1, 1, C.eye],
-      [6, 3 + b, 1, 1, C.eye],
-      [7, 4 + b, 1, 1, C.eye],
-      [10, 4 + b, 1, 1, C.eye],
-      [11, 3 + b, 1, 1, C.eye],
-      [12, 4 + b, 1, 1, C.eye],
+      ...(focused
+        ? ([
+            // Working / Focused: slanted eyes and a small gear
+            [4, 3 + b, 3, 1, C.eye],
+            [6, 4 + b, 2, 1, C.eye],
+            [11, 4 + b, 2, 1, C.eye],
+            [10, 3 + b, 3, 1, C.eye],
+            [13, 2 + b, 1, 1, "#f2c230"],
+          ] as Part[])
+        : ([
+            [5, 4 + b, 1, 1, C.eye],
+            [6, 3 + b, 1, 1, C.eye],
+            [7, 4 + b, 1, 1, C.eye],
+            [10, 4 + b, 1, 1, C.eye],
+            [11, 3 + b, 1, 1, C.eye],
+            [12, 4 + b, 1, 1, C.eye],
+          ] as Part[])),
       // chest slot and camera
       [8, 11 + b, 2, 1, C.whiteDeep],
       [8, 13 + b, 2, 2, C.screen],
@@ -128,6 +139,42 @@ function cloidFront(ctx: Ctx, frame: number, back: boolean) {
   drawParts(ctx, outlined, details);
   // knock out head corners so the head reads as a rounded capsule
   for (const [x, y] of [[1, 0], [16, 0], [1, 8], [16, 8]]) ctx.clearRect(x, y + b, 1, 1);
+}
+
+const SCARF = { red: "#c8352e", dark: "#9a2420", gold: "#f2c230" };
+
+/** Red checked scarf around the neck; the front view also shows the hanging tail. */
+function scarfFront(ctx: Ctx, frame: number, back: boolean) {
+  const b = frame;
+  const band: Part[] = [[3, 8 + b, 12, 3, SCARF.red]];
+  const tail: Part[] = back ? [] : [[11, 10 + b, 3, 6, SCARF.red]];
+  drawParts(ctx, [...band, ...tail], [
+    [3, 10 + b, 12, 1, SCARF.dark],
+    [5, 8 + b, 1, 2, SCARF.dark],
+    [9, 8 + b, 1, 2, SCARF.dark],
+    [13, 8 + b, 1, 2, SCARF.dark],
+    ...(back ? [] : ([[12, 11 + b, 1, 3, SCARF.gold], [11, 15 + b, 3, 1, SCARF.dark]] as Part[])),
+  ]);
+}
+
+/** Side view facing right; the tail streams behind the neck. */
+function scarfSide(ctx: Ctx, frame: number) {
+  const b = frame;
+  drawParts(
+    ctx,
+    [
+      [5, 8 + b, 9, 3, SCARF.red],
+      [2, 9 + b, 4, 3, SCARF.red],
+      [0, 11 + b, 4, 3, SCARF.red],
+    ],
+    [
+      [5, 10 + b, 9, 1, SCARF.dark],
+      [8, 8 + b, 1, 2, SCARF.dark],
+      [11, 8 + b, 1, 2, SCARF.dark],
+      [1, 12 + b, 2, 1, SCARF.gold],
+      [0, 13 + b, 4, 1, SCARF.dark],
+    ],
+  );
 }
 
 /** Facing right; the left view mirrors it. */
@@ -168,22 +215,27 @@ function cloidSide(ctx: Ctx, frame: number) {
 
 const cloidCache = new Map<string, HTMLCanvasElement>();
 
-export function cloidSprite(facing: Facing, frame: number) {
-  const key = `${facing}-${frame}`;
+export function cloidSprite(facing: Facing, frame: number, scarf = false, focused = false) {
+  const key = `${facing}-${frame}-${scarf}-${focused}`;
   let sprite = cloidCache.get(key);
   if (sprite) return sprite;
   sprite = document.createElement("canvas");
   sprite.width = CLOID_W;
   sprite.height = CLOID_H;
   const ctx = sprite.getContext("2d")!;
-  if (facing === "down") cloidFront(ctx, frame, false);
-  else if (facing === "up") cloidFront(ctx, frame, true);
-  else {
+  if (facing === "down") {
+    cloidFront(ctx, frame, false, focused);
+    if (scarf) scarfFront(ctx, frame, false);
+  } else if (facing === "up") {
+    cloidFront(ctx, frame, true, false);
+    if (scarf) scarfFront(ctx, frame, true);
+  } else {
     if (facing === "left") {
       ctx.translate(CLOID_W, 0);
       ctx.scale(-1, 1);
     }
     cloidSide(ctx, frame);
+    if (scarf) scarfSide(ctx, frame);
   }
   cloidCache.set(key, sprite);
   return sprite;
@@ -592,4 +644,35 @@ export function drawSmoke(ctx: Ctx, x: number, y: number, t: number) {
     rect(ctx, px, py, s, s, "#ffffff");
     ctx.globalAlpha = 1;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Villager
+// ---------------------------------------------------------------------------
+
+export const VILLAGER_W = 14;
+export const VILLAGER_H = 24;
+
+/** The resident: a round-faced villager in a blue apron. (x, y) is the bottom center. */
+export function drawVillager(ctx: Ctx, x: number, y: number) {
+  const left = x - 7;
+  const top = y - VILLAGER_H;
+  const parts: Part[] = [
+    [4, 0, 6, 3, "#6b4a33"],
+    [3, 2, 8, 7, "#f2cfa5"],
+    [4, 9, 6, 8, "#6fa8dc"],
+    [2, 10, 2, 6, "#f4ead8"],
+    [10, 10, 2, 6, "#f4ead8"],
+    [4, 17, 3, 5, "#55506a"],
+    [7, 17, 3, 5, "#55506a"],
+  ].map(([px, py, w, h, c]) => [left + (px as number), top + (py as number), w, h, c] as Part);
+  rect(ctx, left + 2, y - 1, 10, 2, C.shadow);
+  drawParts(ctx, parts, [
+    [left + 5, top + 5, 1, 1, C.outline],
+    [left + 8, top + 5, 1, 1, C.outline],
+    [left + 6, top + 7, 2, 1, "#e0907a"],
+    [left + 3, top + 6, 1, 1, "#f2a9a0"],
+    [left + 10, top + 6, 1, 1, "#f2a9a0"],
+    [left + 5, top + 11, 4, 5, "#f4ead8"],
+  ]);
 }

@@ -18,14 +18,17 @@ import {
   drawPlaza,
   drawSmoke,
   drawTree,
+  drawVillager,
   seeded,
   type Facing,
 } from "@/lib/game/art";
-import { buildingAtDoor, greetingOf } from "@/lib/game/interaction";
+import { NPC_GREETING, buildingAtDoor, greetingOf, nearNpc } from "@/lib/game/interaction";
+import { INITIAL_STATS, JOBS, buyScarf, isJobId, optionsOf, recharge, work, type JobId, type Option, type Stats } from "@/lib/game/loop";
 import { directionFromKeys, isMovementKey, step, type Vec } from "@/lib/game/movement";
-import { UI_FONT, VIEW_H, VIEW_W, board, boardText, drawBubble, drawDialog, drawHud, type Hud } from "@/lib/game/ui";
+import { UI_FONT, VIEW_H, VIEW_W, board, boardText, drawBubble, drawDayTransition, drawDialog, drawHud, drawResult, drawWorkScene } from "@/lib/game/ui";
 import {
   GARDEN,
+  NPC,
   MAP_HEIGHT,
   MAP_WIDTH,
   PLAYER_START,
@@ -109,6 +112,7 @@ type Drawable = { sortY: number; draw: (ctx: CanvasRenderingContext2D) => void }
 const STATIC_OBJECTS: Drawable[] = [
   ...buildings.map((b) => ({ sortY: b.y + b.h, draw: (ctx: CanvasRenderingContext2D) => drawBuilding(ctx, b) })),
   ...trees.map((t) => ({ sortY: t.y + 23, draw: (ctx: CanvasRenderingContext2D) => drawTree(ctx, t) })),
+  { sortY: NPC.y, draw: (ctx: CanvasRenderingContext2D) => drawVillager(ctx, NPC.x, NPC.y) },
   ...fences.map((f) => ({ sortY: f.y + f.h, draw: (ctx: CanvasRenderingContext2D) => drawFence(ctx, f) })),
   ...LAMPS.map((l) => ({ sortY: l.y, draw: (ctx: CanvasRenderingContext2D) => drawLamp(ctx, l.x, l.y) })),
 ];
@@ -120,6 +124,17 @@ function facingOf(dx: number, dy: number, prev: Facing): Facing {
   if (dy > 0) return "down";
   return prev;
 }
+
+/** 일하는 장면과 날짜 연출의 길이(초). */
+const WORK_SECONDS = 3.5;
+const DAY_SECONDS = 2.4;
+
+type Scene =
+  | { kind: "walk" }
+  | { kind: "menu"; title: string; body: string; options: Option[]; sel: number; building: Building | null }
+  | { kind: "work"; job: JobId; building: Building; elapsed: number; next: Stats }
+  | { kind: "result"; job: JobId; building: Building; pay: number; drain: number }
+  | { kind: "day"; building: Building; elapsed: number; applied: boolean };
 
 export function VillageGame() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -151,24 +166,70 @@ export function VillageGame() {
 
     let player: Vec = PLAYER_START;
     const pressed = new Set<string>();
-    const hud: Hud = { day: 1, money: 0, battery: 100 };
-    let dialog: Building | null = null;
+    let stats: Stats = INITIAL_STATS;
+    let scene: Scene = { kind: "walk" };
+
+    const openMenu = (building: Building, body = greetingOf(building)) => {
+      scene = { kind: "menu", title: building.name, body, options: optionsOf(stats, building), sel: 0, building };
+    };
+
+    const choose = (menu: Extract<Scene, { kind: "menu" }>) => {
+      const building = menu.building;
+      if (!building) {
+        scene = { kind: "walk" };
+        return;
+      }
+      const option = menu.options[menu.sel];
+      if (option.id === "exit") {
+        scene = { kind: "walk" };
+      } else if (option.id === "work" && isJobId(building.id)) {
+        const r = work(stats, building.id);
+        if (r.ok) scene = { kind: "work", job: building.id, building, elapsed: 0, next: r.stats };
+        else openMenu(building, r.message);
+      } else if (option.id === "recharge") {
+        scene = { kind: "day", building, elapsed: 0, applied: false };
+      } else if (option.id === "buy") {
+        const r = buyScarf(stats);
+        if (r.ok) {
+          stats = r.stats;
+          openMenu(building, "스카프를 샀어요! 정말 잘 어울려요.");
+        } else {
+          openMenu(building, r.message);
+        }
+      }
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.code === "Space" || e.code === "KeyE" || e.code === "Escape") {
-        if (e.code !== "Escape") e.preventDefault();
+      const confirm = e.code === "Space" || e.code === "KeyE";
+      if (confirm || e.code === "Escape") {
+        if (confirm) e.preventDefault();
         if (e.repeat) return;
-        if (dialog) dialog = null;
-        else if (e.code !== "Escape") dialog = buildingAtDoor(player);
+        if (scene.kind === "walk") {
+          if (!confirm) return;
+          const building = buildingAtDoor(player);
+          if (building) openMenu(building);
+          else if (nearNpc(player)) scene = { kind: "menu", title: NPC.name, body: NPC_GREETING, options: [], sel: 0, building: null };
+        } else if (scene.kind === "menu") {
+          if (confirm && scene.options.length > 0) choose(scene);
+          else scene = { kind: "walk" };
+        } else if (scene.kind === "result") {
+          openMenu(scene.building, "수고했어요! 또 일해 볼까요?");
+        }
         return;
       }
       // 개발용: [ ] 로 배터리를 10%씩 바꿔 HUD 반응을 확인한다.
       if (process.env.NODE_ENV !== "production" && (e.code === "BracketLeft" || e.code === "BracketRight")) {
-        hud.battery = Math.min(100, Math.max(0, hud.battery + (e.code === "BracketLeft" ? -10 : 10)));
+        stats = { ...stats, battery: Math.min(100, Math.max(0, stats.battery + (e.code === "BracketLeft" ? -10 : 10))) };
         return;
       }
       if (!isMovementKey(e.code)) return;
       e.preventDefault();
+      if (scene.kind === "menu" && !e.repeat && scene.options.length > 0) {
+        const delta = e.code === "ArrowUp" || e.code === "KeyW" ? -1 : e.code === "ArrowDown" || e.code === "KeyS" ? 1 : 0;
+        const n = scene.options.length;
+        scene = { ...scene, sel: (scene.sel + delta + n) % n };
+      }
       pressed.add(e.code);
     };
     const onKeyUp = (e: KeyboardEvent) => pressed.delete(e.code);
@@ -204,7 +265,7 @@ export function VillageGame() {
           c.fillStyle = C.shadow;
           c.fillRect(px - 7, py - 2, 14, 3);
           const f = moving ? Math.floor(animTime / 0.16) % 2 : 0;
-          c.drawImage(cloidSprite(facing, f), px - CLOID_W / 2, py - CLOID_H + 1);
+          c.drawImage(cloidSprite(facing, f, stats.scarf), px - CLOID_W / 2, py - CLOID_H + 1);
         },
       };
       const objects = [...STATIC_OBJECTS, playerObj].sort((a, b) => a.sortY - b.sortY);
@@ -225,23 +286,44 @@ export function VillageGame() {
         boardText(ctx, scale, b.name, Math.round(cx - w / 2) + w / 2, y + 5.5);
       }
 
-      if (dialog) {
-        drawDialog(ctx, scale, dialog.name, greetingOf(dialog), t);
-      } else {
+      if (scene.kind === "walk") {
         const hint = "방향키 / WASD로 이동";
         ctx.font = `bold ${Math.round(6 * scale)}px ${UI_FONT}`;
         const hintW = Math.ceil(ctx.measureText(hint).width / scale) + 12;
         board(ctx, scale, 6, VIEW_H - 19, hintW, 13);
         boardText(ctx, scale, hint, 6 + hintW / 2, VIEW_H - 12.5);
-        if (buildingAtDoor(player)) drawBubble(ctx, scale, "Space 들어가기", player.x - camX, player.y - 30 - camY);
+        const prompt = buildingAtDoor(player) ? "Space 들어가기" : nearNpc(player) ? "Space 말 걸기" : null;
+        if (prompt) drawBubble(ctx, scale, prompt, player.x - camX, player.y - 30 - camY);
+      } else if (scene.kind === "menu") {
+        drawDialog(ctx, scale, scene.title, scene.body, t, scene.options.map((o) => o.label), scene.sel);
+      } else if (scene.kind === "work") {
+        drawWorkScene(ctx, scale, JOBS[scene.job].title, scene.job, scene.elapsed / WORK_SECONDS, scene.elapsed, stats.scarf);
+      } else if (scene.kind === "result") {
+        drawResult(ctx, scale, JOBS[scene.job].title, JOBS[scene.job].pay, JOBS[scene.job].drain, t, stats.scarf);
       }
-      drawHud(ctx, scale, hud);
+      drawHud(ctx, scale, stats);
+      if (scene.kind === "day") drawDayTransition(ctx, scale, stats.day, scene.elapsed / DAY_SECONDS);
     };
 
     const tick = (t: number) => {
       const dt = Math.min((t - last) / 1000, 0.05);
       last = t;
-      const input = dialog ? { dx: 0, dy: 0 } : directionFromKeys(pressed);
+      if (scene.kind === "work") {
+        const elapsed = scene.elapsed + dt;
+        if (elapsed >= WORK_SECONDS) {
+          stats = scene.next;
+          scene = { kind: "result", job: scene.job, building: scene.building, pay: JOBS[scene.job].pay, drain: JOBS[scene.job].drain };
+        } else {
+          scene = { ...scene, elapsed };
+        }
+      } else if (scene.kind === "day") {
+        const elapsed = scene.elapsed + dt;
+        const applied = scene.applied || elapsed / DAY_SECONDS >= 0.35;
+        if (applied && !scene.applied) stats = recharge(stats);
+        if (elapsed >= DAY_SECONDS) openMenu(scene.building, "배터리가 가득 찼어요! 오늘도 힘내요.");
+        else scene = { ...scene, elapsed, applied };
+      }
+      const input = scene.kind === "walk" ? directionFromKeys(pressed) : { dx: 0, dy: 0 };
       moving = input.dx !== 0 || input.dy !== 0;
       if (moving) {
         player = step(player, input, dt);
