@@ -25,7 +25,7 @@ describe("work", () => {
   it("배터리가 소모량보다 적으면 시작하지 않고 안내한다", () => {
     const s = stats({ battery: 30 });
     const r = work(s, "lg-factory");
-    expect(r).toEqual({ ok: false, message: "배터리가 부족해요. 집에서 충전하세요" });
+    expect(r).toEqual({ ok: false, message: "이슈 발생: 체력 이슈. 집에서 충전하세요" });
   });
 
   it("배터리가 소모량과 같으면 일할 수 있고 0%까지만 내려간다", () => {
@@ -38,7 +38,7 @@ describe("work", () => {
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     expect(first.stats.choreDone).toBe(true);
-    expect(work(first.stats, "resident-home")).toEqual({ ok: false, message: "오늘은 도울 일이 없어요" });
+    expect(work(first.stats, "resident-home")).toEqual({ ok: false, message: "오늘 업무는 마감. 더 하면 야근이다" });
     expect(work(recharge(first.stats), "resident-home").ok).toBe(true);
   });
 
@@ -74,7 +74,7 @@ describe("buyScarf", () => {
   });
 
   it("150원 미만이면 사지 않고 안내한다", () => {
-    expect(buyScarf(stats({ money: 149 }))).toEqual({ ok: false, message: "돈이 조금 부족해요" });
+    expect(buyScarf(stats({ money: 149 }))).toEqual({ ok: false, message: "마음만은 부자입니다" });
   });
 
   it("이미 샀으면 다시 살 수 없다", () => {
