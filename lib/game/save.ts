@@ -1,6 +1,7 @@
 import { cleanOwned } from "@/lib/game/achievements";
 import type { Facing } from "@/lib/game/art";
 import { NEW_SOCIAL, cleanSocial, type Social } from "@/lib/game/favors";
+import { NEW_FESTIVAL, cleanFestival, type Festival } from "@/lib/game/festival";
 import { CROP_RIPE, INITIAL_STATS, type Stats } from "@/lib/game/loop";
 import { playerBox, type Vec } from "@/lib/game/movement";
 import { ROOM_START, roomWorldOf } from "@/lib/game/room";
@@ -14,13 +15,13 @@ export const SAVE_BACKUP_KEY = "cloidvalley.save.bak";
 
 export type Place = "village" | "room";
 
-export type SaveData = { v: 2; stats: Stats; place: Place; player: Vec; facing: Facing; achievements: string[]; social: Social; items: string[]; upgrades: Upgrades };
+export type SaveData = { v: 2; stats: Stats; place: Place; player: Vec; facing: Facing; achievements: string[]; social: Social; items: string[]; upgrades: Upgrades; festival: Festival };
 
 export type SaveStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const FACINGS: readonly string[] = ["down", "up", "left", "right"];
 
-export const NEW_GAME: SaveData = { v: 2, stats: INITIAL_STATS, place: "village", player: PLAYER_START, facing: "down", achievements: [], social: NEW_SOCIAL, items: [], upgrades: NEW_UPGRADES };
+export const NEW_GAME: SaveData = { v: 2, stats: INITIAL_STATS, place: "village", player: PLAYER_START, facing: "down", achievements: [], social: NEW_SOCIAL, items: [], upgrades: NEW_UPGRADES, festival: NEW_FESTIVAL };
 
 export function worldOf(place: Place, items: readonly string[] = []): World {
   return place === "room" ? roomWorldOf(items) : VILLAGE_WORLD;
@@ -66,7 +67,7 @@ export function parseSave(raw: string): SaveData | null {
   // 지도가 바뀌어 장애물 안에 놓인 위치는 그 장소의 시작 위치로 되돌린다.
   const player = overlapsWorld(world, playerBox({ x, y })) ? startOf(place) : { x, y };
   // achievements는 나중에 생긴 필드라 없어도 읽는다.
-  return { v: 2, stats: { day, money, battery, scarf, choreDone, gardenDone, crop }, place, player, facing: data.facing as Facing, achievements: cleanOwned(data.achievements), social: cleanSocial(data.social), items, upgrades: cleanUpgrades(data.upgrades) };
+  return { v: 2, stats: { day, money, battery, scarf, choreDone, gardenDone, crop }, place, player, facing: data.facing as Facing, achievements: cleanOwned(data.achievements), social: cleanSocial(data.social), items, upgrades: cleanUpgrades(data.upgrades), festival: cleanFestival(data.festival) };
 }
 
 export function loadSave(storage: SaveStorage): SaveData | null {

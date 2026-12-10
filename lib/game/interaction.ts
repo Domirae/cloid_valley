@@ -1,4 +1,4 @@
-import { GARDEN, NPCS, POND, buildings, doorOf, type Building, type Npc } from "@/lib/game/village";
+import { FUND_BOX, GARDEN, NPCS, POND, buildings, doorOf, type Building, type Npc } from "@/lib/game/village";
 import type { Vec } from "@/lib/game/movement";
 
 /** 문 앞 판정 범위: 문 중심에서 좌우 이 거리 안, 문 아래로 이 거리 안. */
@@ -63,6 +63,13 @@ const POND_REACH_TOP = 24;
 
 export function nearPond(p: Vec) {
   return p.x >= POND.x - POND_REACH && p.x <= POND.x + POND.w + POND_REACH && p.y >= POND.y - POND_REACH_TOP && p.y <= POND.y + POND.h + POND_REACH + 8;
+}
+
+/** 모금함 가장자리에서 이 거리 안이면 모금함을 열 수 있다. */
+const FUND_REACH = 16;
+
+export function nearFundBox(p: Vec) {
+  return p.x >= FUND_BOX.x - FUND_REACH && p.x <= FUND_BOX.x + FUND_BOX.w + FUND_REACH && p.y >= FUND_BOX.y - FUND_REACH && p.y <= FUND_BOX.y + FUND_BOX.h + FUND_REACH + 8;
 }
 
 const NPC_REACH_X = 20;

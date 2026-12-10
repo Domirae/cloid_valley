@@ -207,9 +207,12 @@ export const BUTTERFLY_SPOTS = [
   { x: 560, y: 380 },
 ];
 
+/** 광장의 마을 축제 모금함. 길을 막지 않는 광장 남서쪽에 둔다. */
+export const FUND_BOX: Rect = { x: 290, y: 228, w: 12, h: 10 };
+
 export const PLAYER_START = { x: 320, y: 214 };
 
-export const solids: Rect[] = [...buildings, ...trees.map(trunkOf), ...fences, ...NPCS.map(npcBox), POND, WELL, ...BENCHES];
+export const solids: Rect[] = [...buildings, ...trees.map(trunkOf), ...fences, ...NPCS.map(npcBox), POND, WELL, FUND_BOX, ...BENCHES];
 
 export function intersects(a: Rect, b: Rect) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;

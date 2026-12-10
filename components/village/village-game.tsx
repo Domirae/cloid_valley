@@ -26,9 +26,10 @@ import {
   type Facing,
 } from "@/lib/game/art";
 import { PUP_SPOT, breadGiftDue, breadGiftLines, followStep, meetPup, nearPup, petLine, pupStray, type DialogLine, type PupState } from "@/lib/game/pet";
-import { drawButterfly, drawFlowerBed, drawPond, drawPondMotion, drawWell } from "@/lib/game/decor-art";
+import { drawButterfly, drawFlowerBed, drawPond, drawFundBox, drawPondMotion, drawWell } from "@/lib/game/decor-art";
 import { ACHIEVEMENTS, newlyUnlocked } from "@/lib/game/achievements";
 import { NEW_SOCIAL, MAX_AFFINITY, talk, type Social } from "@/lib/game/favors";
+import { NEW_FESTIVAL, donate, fundGreeting, fundOptions, type Festival } from "@/lib/game/festival";
 import { buyItem, itemById, unowned } from "@/lib/game/shop";
 import { NEW_UPGRADES, buyUpgrade, speedFactor, type Upgrades } from "@/lib/game/upgrades";
 import { lightOf, tintCss, tintOf } from "@/lib/game/daylight";
@@ -36,7 +37,7 @@ import { createAudio } from "@/lib/game/audio";
 import { OPENING_SCENES, OPENING_START, pressOpening, stepOpening, type OpeningState } from "@/lib/game/opening";
 import { OPENING_IMAGES, SKIP_BUTTON, drawOpeningBackdrop, drawOpeningOverlay, type OpeningImages } from "@/lib/game/opening-art";
 import { TITLE_SHOPS, buildTitleBackdrop, drawPetals } from "@/lib/game/title-art";
-import { awayLineOf, buildingAtDoor, greetingOf, lineOf, nearGarden, nearNpc, nearPond } from "@/lib/game/interaction";
+import { awayLineOf, buildingAtDoor, greetingOf, lineOf, nearFundBox, nearGarden, nearNpc, nearPond } from "@/lib/game/interaction";
 import { INITIAL_STATS, JOBS, buyScarf, catchOfPay, isHarvest, isJobId, jobTitle, optionsOf, recharge, work, type JobId, type Option, type Stats } from "@/lib/game/loop";
 import { directionFromKeys, isMovementKey, playerBox, step, type Vec } from "@/lib/game/movement";
 import { buildRoom } from "@/lib/game/room-art";
@@ -50,6 +51,7 @@ import {
   GARDEN,
   POND,
   WELL,
+  FUND_BOX,
   HOST_OF,
   NPCS,
   type NpcLook,
@@ -89,6 +91,17 @@ const DOOR_PATHS: Rect[] = [
   { x: 204, y: 188, w: 16, h: 6 },
 ];
 
+/**
+ * 문 앞 짧은 길이 막대기처럼 보이지 않게 덧대는 땅.
+ * 문 앞에는 넓은 앞마당을, 큰길과 만나는 곳에는 살짝 벌어진 어귀를 둔다.
+ */
+const DOOR_YARDS: Rect[] = buildings.flatMap((b) => {
+  const d = doorOf(b);
+  return [{ x: d.x - 14, y: d.y, w: 28, h: 8 }];
+});
+const ROAD_MOUTHS: Rect[] = DOOR_PATHS.filter((p) => p.w < 24 && p.y < ROAD_H.y && p.y + p.h >= ROAD_H.y).map((p) => ({ x: p.x - 4, y: ROAD_H.y - 4, w: p.w + 8, h: 4 }));
+const ALL_PATHS: Rect[] = [ROAD_H, ROAD_V, ...DOOR_PATHS, ...DOOR_YARDS, ...ROAD_MOUTHS];
+
 /** 문 앞에서 띄우는 안내. 외출 중인 집은 두드리기만 할 수 있다. */
 const doorPrompt = (b: Building) => (b.away ? "문 두드리기" : "들어가기");
 
@@ -115,7 +128,7 @@ function buildGround() {
   const ctx = canvas.getContext("2d")!;
   const rand = seeded(7);
   drawGrass(ctx, MAP_WIDTH, MAP_HEIGHT, rand);
-  const paths = [ROAD_H, ROAD_V, ...DOOR_PATHS];
+  const paths = ALL_PATHS;
   // Fill, outline, then repaint every interior so outlines only remain where a
   // path meets grass, and add the pebble texture last.
   ctx.fillStyle = C.dirt;
@@ -129,7 +142,7 @@ function buildGround() {
   for (const bed of FLOWER_BEDS) drawFlowerBed(ctx, bed);
   drawPond(ctx, POND);
 
-  const busy: Rect[] = [...paths, GARDEN, POND, WELL, ...BENCHES, ...FLOWER_BEDS, ...buildings, { x: PLAZA.cx - PLAZA.r, y: PLAZA.cy - PLAZA.r, w: PLAZA.r * 2, h: PLAZA.r * 2 }];
+  const busy: Rect[] = [...paths, GARDEN, POND, WELL, FUND_BOX, ...BENCHES, ...FLOWER_BEDS, ...buildings, { x: PLAZA.cx - PLAZA.r, y: PLAZA.cy - PLAZA.r, w: PLAZA.r * 2, h: PLAZA.r * 2 }];
   for (const t of trees) busy.push({ x: t.x, y: t.y, w: 16, h: 24 });
   let placed = 0;
   while (placed < 320) {
@@ -150,6 +163,7 @@ const STATIC_OBJECTS: Drawable[] = [
   ...trees.map((t) => ({ sortY: t.y + 23, draw: (ctx: CanvasRenderingContext2D) => drawTree(ctx, t) })),
   ...NPCS.map((n) => ({ sortY: n.y, draw: (ctx: CanvasRenderingContext2D) => drawNpc(ctx, n.look, n.x, n.y, n.tone) })),
   ...fences.map((f) => ({ sortY: f.y + f.h, draw: (ctx: CanvasRenderingContext2D) => drawFence(ctx, f) })),
+  { sortY: FUND_BOX.y + FUND_BOX.h, draw: (ctx: CanvasRenderingContext2D) => drawFundBox(ctx, FUND_BOX) },
   { sortY: WELL.y + WELL.h, draw: (ctx: CanvasRenderingContext2D) => drawWell(ctx, WELL) },
   ...BENCHES.map((r) => ({ sortY: r.y + r.h, draw: (ctx: CanvasRenderingContext2D) => drawBench(ctx, r.x, r.y) })),
   ...LAMPS.map((l) => ({ sortY: l.y, draw: (ctx: CanvasRenderingContext2D) => drawLamp(ctx, l.x, l.y) })),
@@ -165,7 +179,7 @@ function facingOf(dx: number, dy: number, prev: Facing): Facing {
 
 /** 일하는 장면과 날짜 연출의 길이(초). */
 const WORK_SECONDS = 3.5;
-const DAY_SECONDS = 2.4;
+const DAY_SECONDS = 4.2;
 /** 업적 알림이 떠 있는 시간(초). */
 const TOAST_SECONDS = 3;
 
@@ -189,7 +203,7 @@ type Scene =
   | { kind: "walk" }
   | { kind: "book" }
   | { kind: "fade"; elapsed: number; to: Place; swapped: boolean }
-  | { kind: "menu"; title: string; body: string; options: Option[]; sel: number; building: Building | null; speaker?: NpcLook }
+  | { kind: "menu"; title: string; body: string; options: Option[]; sel: number; building: Building | null; speaker?: NpcLook; /** 마을 축제 모금함 대화창이면 true. */ fund?: boolean }
   | { kind: "work"; job: JobId; title: string; building: Building | null; elapsed: number; next: Stats }
   | { kind: "result"; job: JobId; title: string; building: Building | null; pay: number; drain: number }
   | { kind: "day"; building: Building; elapsed: number; applied: boolean };
@@ -238,6 +252,7 @@ export function VillageGame() {
     let facing: Facing = "down";
     let achievements: string[] = [];
     let social: Social = NEW_SOCIAL;
+    let festival: Festival = NEW_FESTIVAL;
     /** 식구가 된 강아지의 지금 위치. 식구가 되기 전이나 방 안에서는 null. 저장하지 않는다. */
     let pup: PupState | null = null;
     /** 강아지를 쓰다듬은 횟수(이번 방문). */
@@ -296,7 +311,7 @@ export function VillageGame() {
         achievements = [...achievements, a.id];
         toasts.push({ title: a.title, age: 0 });
       }
-      if (store) writeSave(store, { v: 2, stats, place, player, facing, achievements, social, items, upgrades });
+      if (store) writeSave(store, { v: 2, stats, place, player, facing, achievements, social, items, upgrades, festival });
     };
 
     const startGame = (data: SaveData) => {
@@ -308,6 +323,7 @@ export function VillageGame() {
       social = data.social;
       items = data.items;
       upgrades = data.upgrades;
+      festival = data.festival;
       room = buildRoom(items);
       toasts.length = 0;
       pup = null;
@@ -408,7 +424,31 @@ export function VillageGame() {
       scene = { kind: "menu", title: building.name, body, options: optionsOf(stats, building, unowned(items), upgrades), sel: 0, building, speaker: HOST_OF[building.id] };
     };
 
+    const openFund = (body = fundGreeting(festival)) => {
+      scene = { kind: "menu", title: "마을 축제 모금함", body, options: fundOptions(festival), sel: 0, building: null, fund: true };
+    };
+
     const choose = (menu: Extract<Scene, { kind: "menu" }>) => {
+      if (menu.fund) {
+        const option = menu.options[menu.sel];
+        if (option.id === "donate") {
+          const r = donate(stats, festival);
+          if (r.ok) {
+            stats = r.stats;
+            festival = r.festival;
+            persist();
+            audio.sfx("buy");
+            openFund(r.message);
+          } else {
+            audio.sfx("deny");
+            openFund(r.message);
+          }
+        } else {
+          audio.sfx("close");
+          scene = { kind: "walk" };
+        }
+        return;
+      }
       const building = menu.building;
       if (!building) {
         scene = { kind: "walk" };
@@ -596,6 +636,9 @@ export function VillageGame() {
                 persist();
                 tellStory(met.lines);
               }
+            } else if (nearFundBox(player)) {
+              audio.sfx("open");
+              openFund();
             } else if (nearPond(player)) {
               // 연못 앞에서 낚싯대를 드리운다. 무엇이 걸릴지는 시작할 때 정해진다.
               const r = work(stats, "fishing", upgrades.battery);
@@ -791,6 +834,8 @@ export function VillageGame() {
                   : social.pet === "bread"
                     ? "빵 주기"
                     : "다가가기"
+                : nearFundBox(player)
+                ? "모금하기"
                 : nearPond(player)
                 ? "낚시하기"
                 : nearGarden(player)
