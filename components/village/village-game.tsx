@@ -1122,7 +1122,7 @@ export function VillageGame() {
         <div
           role="group"
           aria-label="모바일 조작"
-          className="mx-auto flex w-full max-w-lg shrink-0 touch-none select-none items-center justify-between gap-4 px-4 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+          className="mx-auto flex w-full max-w-lg shrink-0 touch-none select-none [-webkit-touch-callout:none] [-webkit-user-select:none] items-center justify-between gap-4 px-4 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
           onContextMenu={(event) => event.preventDefault()}
           onPointerUp={releaseMobile}
           onPointerCancel={releaseMobile}
