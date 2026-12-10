@@ -21,7 +21,9 @@ import {
   seeded,
   type Facing,
 } from "@/lib/game/art";
+import { buildingAtDoor, greetingOf } from "@/lib/game/interaction";
 import { directionFromKeys, isMovementKey, step, type Vec } from "@/lib/game/movement";
+import { UI_FONT, VIEW_H, VIEW_W, board, boardText, drawBubble, drawDialog, drawHud, type Hud } from "@/lib/game/ui";
 import {
   GARDEN,
   MAP_HEIGHT,
@@ -37,10 +39,6 @@ import {
   type Building,
   type Rect,
 } from "@/lib/game/village";
-
-/** Logical (pixel-art) resolution of the camera view. */
-const VIEW_W = 400;
-const VIEW_H = 240;
 
 const LAMPS: Vec[] = [
   { x: 278, y: 176 },
@@ -123,30 +121,6 @@ function facingOf(dx: number, dy: number, prev: Facing): Facing {
   return prev;
 }
 
-const LABEL_FONT = '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
-
-/** A wooden board in logical pixel units, painted at device resolution. */
-function board(ctx: CanvasRenderingContext2D, s: number, x: number, y: number, w: number, h: number) {
-  const px = (lx: number, ly: number, lw: number, lh: number, color: string) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(Math.round(lx * s), Math.round(ly * s), Math.round(lw * s), Math.round(lh * s));
-  };
-  px(x + 1, y, w - 2, h, C.outline);
-  px(x, y + 1, w, h - 2, C.outline);
-  px(x + 1, y + 1, w - 2, h - 2, C.wood);
-  px(x + 1, y + 1, w - 2, 1, C.woodLight);
-  px(x + 1, y + h - 2, w - 2, 1, C.woodDark);
-}
-
-function boardText(ctx: CanvasRenderingContext2D, s: number, text: string, cx: number, cy: number) {
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = C.woodDark;
-  ctx.fillText(text, Math.round(cx * s), Math.round(cy * s) + Math.max(1, Math.round(s / 2)));
-  ctx.fillStyle = "#fff5dc";
-  ctx.fillText(text, Math.round(cx * s), Math.round(cy * s));
-}
-
 export function VillageGame() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -175,19 +149,39 @@ export function VillageGame() {
     resize();
     window.addEventListener("resize", resize);
 
+    let player: Vec = PLAYER_START;
     const pressed = new Set<string>();
+    const hud: Hud = { day: 1, money: 0, battery: 100 };
+    let dialog: Building | null = null;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!isMovementKey(e.code) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === "Space" || e.code === "KeyE" || e.code === "Escape") {
+        if (e.code !== "Escape") e.preventDefault();
+        if (e.repeat) return;
+        if (dialog) dialog = null;
+        else if (e.code !== "Escape") dialog = buildingAtDoor(player);
+        return;
+      }
+      // 개발용: [ ] 로 배터리를 10%씩 바꿔 HUD 반응을 확인한다.
+      if (process.env.NODE_ENV !== "production" && (e.code === "BracketLeft" || e.code === "BracketRight")) {
+        hud.battery = Math.min(100, Math.max(0, hud.battery + (e.code === "BracketLeft" ? -10 : 10)));
+        return;
+      }
+      if (!isMovementKey(e.code)) return;
       e.preventDefault();
       pressed.add(e.code);
     };
     const onKeyUp = (e: KeyboardEvent) => pressed.delete(e.code);
     const onBlur = () => pressed.clear();
+    // 개발용: 검증을 위해 클로이드를 원하는 좌표로 옮긴다. 예) dispatchEvent(new CustomEvent("village:teleport", { detail: { x, y } }))
+    const onTeleport = (e: Event) => {
+      if (process.env.NODE_ENV !== "production") player = (e as CustomEvent<Vec>).detail;
+    };
+    window.addEventListener("village:teleport", onTeleport);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
 
-    let player: Vec = PLAYER_START;
     let facing: Facing = "down";
     let moving = false;
     let animTime = 0;
@@ -221,7 +215,7 @@ export function VillageGame() {
       ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
 
       // Name boards and UI text at device resolution so Hangul stays sharp.
-      ctx.font = `bold ${Math.round(6 * scale)}px ${LABEL_FONT}`;
+      ctx.font = `bold ${Math.round(6 * scale)}px ${UI_FONT}`;
       for (const b of buildings) {
         const textW = ctx.measureText(b.name).width / scale;
         const w = Math.ceil(textW) + 8;
@@ -231,17 +225,23 @@ export function VillageGame() {
         boardText(ctx, scale, b.name, Math.round(cx - w / 2) + w / 2, y + 5.5);
       }
 
-      const hint = "방향키 / WASD로 이동";
-      ctx.font = `bold ${Math.round(6 * scale)}px ${LABEL_FONT}`;
-      const hintW = Math.ceil(ctx.measureText(hint).width / scale) + 12;
-      board(ctx, scale, 6, VIEW_H - 19, hintW, 13);
-      boardText(ctx, scale, hint, 6 + hintW / 2, VIEW_H - 12.5);
+      if (dialog) {
+        drawDialog(ctx, scale, dialog.name, greetingOf(dialog), t);
+      } else {
+        const hint = "방향키 / WASD로 이동";
+        ctx.font = `bold ${Math.round(6 * scale)}px ${UI_FONT}`;
+        const hintW = Math.ceil(ctx.measureText(hint).width / scale) + 12;
+        board(ctx, scale, 6, VIEW_H - 19, hintW, 13);
+        boardText(ctx, scale, hint, 6 + hintW / 2, VIEW_H - 12.5);
+        if (buildingAtDoor(player)) drawBubble(ctx, scale, "Space 들어가기", player.x - camX, player.y - 30 - camY);
+      }
+      drawHud(ctx, scale, hud);
     };
 
     const tick = (t: number) => {
       const dt = Math.min((t - last) / 1000, 0.05);
       last = t;
-      const input = directionFromKeys(pressed);
+      const input = dialog ? { dx: 0, dy: 0 } : directionFromKeys(pressed);
       moving = input.dx !== 0 || input.dy !== 0;
       if (moving) {
         player = step(player, input, dt);
@@ -259,6 +259,7 @@ export function VillageGame() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
+      window.removeEventListener("village:teleport", onTeleport);
     };
   }, []);
 

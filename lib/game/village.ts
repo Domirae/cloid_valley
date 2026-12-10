@@ -25,9 +25,9 @@ export const buildings: Building[] = [
   { id: "lg-factory", name: "LG 공장", style: "factory", x: 424, y: 32, w: 160, h: 88 },
 ];
 
-/** Door center (bottom middle) of a building, where its path meets the facade. */
+/** Door center at the bottom of a building. The toast shop's door sits right of center, as drawn in art.ts. */
 export function doorOf(b: Building) {
-  return { x: b.x + b.w / 2, y: b.y + b.h };
+  return { x: b.style === "toast" ? b.x + b.w - 20 : b.x + b.w / 2, y: b.y + b.h };
 }
 
 export type Tree = { x: number; y: number; kind: "round" | "blossom" };
