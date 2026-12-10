@@ -23,6 +23,8 @@ import {
   type Facing,
 } from "@/lib/game/art";
 import { createAudio } from "@/lib/game/audio";
+import { OPENING_SCENES, OPENING_START, pressOpening, stepOpening, type OpeningState } from "@/lib/game/opening";
+import { OPENING_IMAGES, SKIP_BUTTON, drawOpeningBackdrop, drawOpeningOverlay, type OpeningImages } from "@/lib/game/opening-art";
 import { TITLE_SHOPS, buildTitleBackdrop, drawPetals } from "@/lib/game/title-art";
 import { buildingAtDoor, greetingOf, lineOf, nearNpc } from "@/lib/game/interaction";
 import { INITIAL_STATS, JOBS, buyScarf, isJobId, optionsOf, recharge, work, type JobId, type Option, type Stats } from "@/lib/game/loop";
@@ -141,6 +143,7 @@ type Scene =
   | { kind: "title"; sel: number }
   | { kind: "confirm"; sel: number }
   | { kind: "settings"; sel: number }
+  | { kind: "opening"; state: OpeningState }
   | { kind: "walk" }
   | { kind: "menu"; title: string; body: string; options: Option[]; sel: number; building: Building | null; speaker?: NpcLook }
   | { kind: "work"; job: JobId; building: Building; elapsed: number; next: Stats }
@@ -165,7 +168,8 @@ export function VillageGame() {
     let scale = 1; // device pixels per logical pixel
     const resize = () => {
       const fit = Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H);
-      const cssScale = fit >= 1 ? Math.floor(fit) : fit;
+      // 정수 배율에 묶지 않고 창에 맞춰 가능한 한 크게 키운다.
+      const cssScale = fit;
       const dpr = window.devicePixelRatio || 1;
       canvas.style.width = `${VIEW_W * cssScale}px`;
       canvas.style.height = `${VIEW_H * cssScale}px`;
@@ -201,7 +205,13 @@ export function VillageGame() {
     let lastSave = performance.now();
 
     const onTitle = () => scene.kind === "title" || scene.kind === "confirm" || scene.kind === "settings";
-    const playing = () => !onTitle();
+    const playing = () => !onTitle() && scene.kind !== "opening";
+    const openingImages: OpeningImages = { lab: null, night: null, journey: null, room: null };
+    for (const key of Object.keys(OPENING_IMAGES) as (keyof OpeningImages)[]) {
+      const img = new Image();
+      img.onload = () => (openingImages[key] = img);
+      img.src = OPENING_IMAGES[key];
+    }
     /** 타이틀 버튼을 delta만큼 옮긴다. 저장이 없으면 이어하기(1)를 건너뛴다. */
     const nextTitle = (sel: number, delta: number) => {
       let i = sel;
@@ -223,11 +233,17 @@ export function VillageGame() {
       persist();
     };
 
+    const beginOpening = () => {
+      pressed.clear();
+      scene = { kind: "opening", state: OPENING_START };
+    };
+    const endOpening = () => startGame(NEW_GAME);
+
     const activateTitle = (index: number) => {
       if (index === 0) {
         audio.sfx("select");
         if (saved) scene = { kind: "confirm", sel: 0 };
-        else startGame(NEW_GAME);
+        else beginOpening();
       } else if (index === 1 && saved) {
         audio.sfx("select");
         startGame(saved);
@@ -251,7 +267,7 @@ export function VillageGame() {
     const activateConfirm = (index: number) => {
       if (index === 1) {
         audio.sfx("select");
-        startGame(NEW_GAME);
+        beginOpening();
       } else {
         audio.sfx("close");
         scene = { kind: "title", sel: 0 };
@@ -271,6 +287,12 @@ export function VillageGame() {
       if (i >= 0 && !(scene.kind === "title" && i === 1 && !saved)) scene = { ...scene, sel: i };
     };
     const onClick = (e: MouseEvent) => {
+      if (scene.kind === "opening") {
+        const p = toLogical(e);
+        if (hit([SKIP_BUTTON], p) >= 0) endOpening();
+        else scene = { kind: "opening", state: pressOpening(scene.state) };
+        return;
+      }
       if (scene.kind !== "title" && scene.kind !== "confirm" && scene.kind !== "settings") return;
       const i = hit(menuRects(), toLogical(e));
       if (i < 0) return;
@@ -335,6 +357,17 @@ export function VillageGame() {
       audio.start();
       if (e.code === "KeyM") {
         if (!e.repeat) audio.toggleMute();
+        return;
+      }
+      if (scene.kind === "opening") {
+        const accept = e.code === "Space" || e.code === "KeyE" || e.code === "Enter" || e.code === "NumpadEnter";
+        if (e.code === "Escape") {
+          e.preventDefault();
+          endOpening();
+        } else if (accept) {
+          e.preventDefault();
+          if (!e.repeat) scene = { kind: "opening", state: pressOpening(scene.state) };
+        }
         return;
       }
       if (scene.kind === "title" || scene.kind === "confirm" || scene.kind === "settings") {
@@ -448,6 +481,13 @@ export function VillageGame() {
         }
         return;
       }
+      if (scene.kind === "opening") {
+        drawOpeningBackdrop(fctx, OPENING_SCENES[scene.state.index].backdrop, openingImages);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
+        drawOpeningOverlay(ctx, scale, scene.state, t);
+        return;
+      }
       fctx.drawImage(ground, -camX, -camY);
       fctx.setTransform(1, 0, 0, 1, -camX, -camY);
 
@@ -503,7 +543,11 @@ export function VillageGame() {
     const tick = (t: number) => {
       const dt = Math.min((t - last) / 1000, 0.05);
       last = t;
-      if (scene.kind === "work") {
+      if (scene.kind === "opening") {
+        const next = stepOpening(scene.state, dt);
+        if (next === "done") endOpening();
+        else scene = { kind: "opening", state: next };
+      } else if (scene.kind === "work") {
         const elapsed = scene.elapsed + dt;
         if (elapsed >= WORK_SECONDS) {
           stats = scene.next;
