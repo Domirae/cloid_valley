@@ -26,6 +26,7 @@ import { ACHIEVEMENTS, newlyUnlocked } from "@/lib/game/achievements";
 import { NEW_SOCIAL, MAX_AFFINITY, talk, type Social } from "@/lib/game/favors";
 import { buyItem, itemById, unowned } from "@/lib/game/shop";
 import { NEW_UPGRADES, buyUpgrade, speedFactor, type Upgrades } from "@/lib/game/upgrades";
+import { tintCss, tintOf } from "@/lib/game/daylight";
 import { createAudio } from "@/lib/game/audio";
 import { OPENING_SCENES, OPENING_START, pressOpening, stepOpening, type OpeningState } from "@/lib/game/opening";
 import { OPENING_IMAGES, SKIP_BUTTON, drawOpeningBackdrop, drawOpeningOverlay, type OpeningImages } from "@/lib/game/opening-art";
@@ -566,6 +567,8 @@ export function VillageGame() {
     window.addEventListener("blur", onBlur);
 
     let moving = false;
+    /** 화면 색에 쓰는 배터리 값. 실제 값을 따라 천천히 움직여 색이 부드럽게 바뀐다. */
+    let shownBattery = stats.battery;
     let animTime = 0;
     let last = performance.now();
     let raf = 0;
@@ -629,6 +632,11 @@ export function VillageGame() {
       }
 
       ctx.imageSmoothingEnabled = false;
+      if (!inRoom) {
+        fctx.setTransform(1, 0, 0, 1, 0, 0);
+        fctx.fillStyle = tintCss(tintOf(shownBattery));
+        fctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      }
       ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
 
       // Name boards and UI text at device resolution so Hangul stays sharp.
@@ -682,6 +690,7 @@ export function VillageGame() {
       const dt = Math.min((t - last) / 1000, 0.05);
       last = t;
       if (toasts.length > 0) {
+      shownBattery += (stats.battery - shownBattery) * Math.min(1, dt * 3);
         if (toasts[0].age === 0) audio.sfx("buy");
         toasts[0].age += dt;
         if (toasts[0].age >= TOAST_SECONDS) toasts.shift();
