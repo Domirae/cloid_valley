@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { INITIAL_STATS, JOBS, SCARF_PRICE, buyScarf, optionsOf, recharge, work, type Stats } from "@/lib/game/loop";
+import { CATCHES, CROP_RIPE, HARVEST_BONUS, catchOfPay, rollCatch, INITIAL_STATS, JOBS, SCARF_PRICE, buyScarf, jobTitle, optionsOf, recharge, work, type Stats } from "@/lib/game/loop";
 import { buildings } from "@/lib/game/village";
 
 const stats = (patch: Partial<Stats> = {}): Stats => ({ ...INITIAL_STATS, ...patch });
@@ -13,6 +13,26 @@ describe("아르바이트 표", () => {
     expect(JOBS["lg-factory"]).toMatchObject({ pay: 60, drain: 40, oncePerDay: false });
     expect(JOBS["scarf-shop"]).toMatchObject({ title: "실 감기", pay: 40, drain: 25, oncePerDay: false });
     expect(JOBS["toycrane-home"]).toMatchObject({ title: "AI 프롬프트 미션", pay: 50, drain: 30, oncePerDay: false });
+  });
+});
+
+describe("낚시", () => {
+  it("난수에 따라 낚은 것의 값어치만큼 받고 배터리가 줄며, 하루에 여러 번 할 수 있다", () => {
+    const first = work(stats(), "fishing", 0, () => 0);
+    expect(first.ok && first.stats).toMatchObject({ money: 5, battery: 90 });
+    const rare = work(stats(), "fishing", 0, () => 0.999);
+    expect(rare.ok && rare.stats.money).toBe(150);
+    expect(first.ok && work(first.stats, "fishing").ok).toBe(true);
+  });
+
+  it("낚은 것은 받은 돈으로 되짚을 수 있고 값어치가 겹치지 않는다", () => {
+    expect(new Set(CATCHES.map((c) => c.pay)).size).toBe(CATCHES.length);
+    expect(catchOfPay(55)?.name).toBe("잉어");
+    expect(rollCatch(() => 0.5).name).toBe("붕어");
+  });
+
+  it("배터리가 모자라면 시작하지 않는다", () => {
+    expect(work(stats({ battery: 5 }), "fishing").ok).toBe(false);
   });
 });
 
@@ -42,6 +62,16 @@ describe("work", () => {
     expect(work(recharge(first.stats), "resident-home").ok).toBe(true);
   });
 
+  it("밭 돌보기는 25원, 배터리 15%이고 하루에 한 번만 된다", () => {
+    const first = work(stats(), "garden");
+    expect(first.ok && [first.stats.money, first.stats.battery, first.stats.gardenDone, first.stats.crop]).toEqual([25, 85, true, 1]);
+    if (!first.ok) return;
+    expect(work(first.stats, "garden")).toEqual({ ok: false, message: "오늘 밭 업무는 마감. 작물도 퇴근했다" });
+    // 집안일과는 따로 센다.
+    expect(work(first.stats, "resident-home").ok).toBe(true);
+    expect(work(recharge(first.stats), "garden").ok).toBe(true);
+  });
+
   it("토스트 가게와 LG 공장은 횟수 제한이 없다", () => {
     let s = stats();
     for (let i = 0; i < 5; i++) {
@@ -54,10 +84,44 @@ describe("work", () => {
   });
 });
 
+describe("밭 작물 성장", () => {
+  it("돌볼 때마다 한 단계 자라고, 다 자라기 전에는 보너스가 없다", () => {
+    let s = stats();
+    for (let day = 1; day <= CROP_RIPE; day++) {
+      const r = work(s, "garden");
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(r.stats.money - s.money).toBe(25);
+      expect(r.stats.crop).toBe(day);
+      s = recharge(r.stats);
+    }
+    expect(jobTitle("garden", s)).toBe("수확");
+  });
+
+  it("다 자란 밭을 돌보면 수확 보너스를 받고 다시 씨앗이 된다", () => {
+    const r = work(stats({ crop: CROP_RIPE }), "garden");
+    expect(r.ok && [r.stats.money, r.stats.crop]).toEqual([25 + HARVEST_BONUS, 0]);
+  });
+
+  it("수확도 하루에 한 번이고, 다른 일은 작물에 영향이 없다", () => {
+    const first = work(stats({ crop: CROP_RIPE }), "garden");
+    if (!first.ok) throw new Error("수확 실패");
+    expect(work(first.stats, "garden").ok).toBe(false);
+    const other = work(stats({ crop: 2 }), "toast-shop");
+    expect(other.ok && other.stats.crop).toBe(2);
+  });
+
+  it("일 이름은 다 자랐을 때만 수확으로 바뀐다", () => {
+    expect(jobTitle("garden", stats({ crop: CROP_RIPE - 1 }))).toBe("밭 돌보기");
+    expect(jobTitle("toast-shop", stats({ crop: CROP_RIPE }))).toBe("빵 굽기 돕기");
+  });
+});
+
 describe("recharge", () => {
   it("배터리 100%, 날짜 +1, 소지금과 스카프는 그대로", () => {
-    const s = recharge(stats({ day: 1, money: 90, battery: 10, scarf: true, choreDone: true }));
-    expect(s).toEqual({ day: 2, money: 90, battery: 100, scarf: true, choreDone: false });
+    const s = recharge(stats({ day: 1, money: 90, battery: 10, scarf: true, choreDone: true, gardenDone: true, crop: 2 }));
+    // 작물은 밤새 그대로 남는다.
+    expect(s).toEqual({ day: 2, money: 90, battery: 100, scarf: true, choreDone: false, gardenDone: false, crop: 2 });
   });
 });
 

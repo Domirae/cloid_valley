@@ -19,6 +19,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: "first-charge", title: "첫 충전", hint: "처음으로 집에서 충전해 다음 날을 맞는다", met: ({ stats: s }) => s.day >= 2 },
   { id: "money-100", title: "100원 모으기", hint: "소지금이 100원을 넘는다", met: ({ stats: s }) => s.money >= 100 },
   { id: "first-scarf", title: "첫 스카프", hint: "스카프 가게에서 빨간 스카프를 산다", met: ({ stats: s }) => s.scarf },
+  { id: "new-friend", title: "새 식구", hint: "길 잃은 강아지에게 식빵을 주어 식구로 맞는다", met: ({ social }) => social.pet === "adopted" },
   { id: "day-7", title: "7일 차", hint: "7일 차를 맞이한다", met: ({ stats: s }) => s.day >= 7 },
   {
     id: "room-done",

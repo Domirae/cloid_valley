@@ -38,7 +38,7 @@ describe("업적", () => {
   });
 
   it("부탁을 모두 끝내면 해결사, 호감도가 최대면 절친 업적을 얻는다", () => {
-    const social = { affinity: { resident: 5 }, favors: { "toast-owner": "done", "scarf-owner": "done" } as const, talked: [] };
+    const social = { affinity: { resident: 5 }, favors: { "toast-owner": "done", "scarf-owner": "done" } as const, talked: [], pet: "none" as const };
     const ids = newlyUnlocked({ ...start, social }, []).map((a) => a.id);
     expect(ids).toEqual(["good-neighbor", "best-friend"]);
     const one = { ...social, favors: { "toast-owner": "done" } as const };

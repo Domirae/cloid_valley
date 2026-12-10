@@ -5,9 +5,13 @@ export type Social = {
   favors: Record<string, "active" | "done">;
   /** 오늘 이미 말을 걸어 호감도를 올린 주민. 충전하면 비운다. */
   talked: string[];
+  /** 반려동물 이야기의 진행. none은 아직 식빵을 못 받은 것, bread는 식빵을 들고 있는 것, adopted는 강아지가 식구가 된 것. */
+  pet: PetStage;
 };
 
-export const NEW_SOCIAL: Social = { affinity: {}, favors: {}, talked: [] };
+export type PetStage = "none" | "bread" | "adopted";
+
+export const NEW_SOCIAL: Social = { affinity: {}, favors: {}, talked: [], pet: "none" };
 
 export const MAX_AFFINITY = 5;
 
@@ -87,5 +91,7 @@ export function cleanSocial(raw: unknown): Social {
     }
   }
   const talked = Array.isArray(raw.talked) ? [...new Set(raw.talked.filter((x): x is string => typeof x === "string"))] : [];
-  return { affinity, favors, talked };
+  // pet은 나중에 생긴 필드라 없으면 아직 시작 전으로 읽는다.
+  const pet: PetStage = raw.pet === "bread" || raw.pet === "adopted" ? raw.pet : "none";
+  return { affinity, favors, talked, pet };
 }

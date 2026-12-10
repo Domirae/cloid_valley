@@ -1,11 +1,13 @@
 export type Rect = { x: number; y: number; w: number; h: number };
 
-export type BuildingStyle = "dome" | "cottage" | "toast" | "scarf" | "factory" | "academy";
+export type BuildingStyle = "dome" | "cottage" | "toast" | "scarf" | "factory" | "academy" | "cabin" | "villa";
 
 export type Building = Rect & {
   id: string;
   name: string;
   style: BuildingStyle;
+  /** 외출 중이라 들어갈 수 없는 집. 문 앞에서 말만 나온다. */
+  away?: boolean;
 };
 
 export const TILE = 16;
@@ -19,11 +21,13 @@ export const PLAZA = { cx: 320, cy: 208, r: 44 };
 
 export const buildings: Building[] = [
   { id: "cloid-home", name: "클로이드의 집", style: "dome", x: 48, y: 56, w: 80, h: 56 },
-  { id: "resident-home", name: "주민의 집", style: "cottage", x: 48, y: 264, w: 80, h: 64 },
+  { id: "resident-home", name: "보리의 집", style: "cottage", x: 48, y: 264, w: 80, h: 64 },
   { id: "toast-shop", name: "구삭토스트", style: "toast", x: 208, y: 48, w: 80, h: 72 },
   { id: "scarf-shop", name: "스카프 가게", style: "scarf", x: 448, y: 256, w: 96, h: 72 },
   { id: "lg-factory", name: "LG 공장", style: "factory", x: 424, y: 32, w: 160, h: 88 },
   { id: "toycrane-home", name: "토이크레인쌤의 집", style: "academy", x: 356, y: 264, w: 80, h: 64 },
+  { id: "away-sunflower", name: "해바라기 집", style: "cabin", away: true, x: 344, y: 100, w: 72, h: 56 },
+  { id: "away-lark", name: "종달새 집", style: "villa", away: true, x: 176, y: 136, w: 72, h: 52 },
 ];
 
 /** Door center at the bottom of a building. The toast shop's door sits right of center, as drawn in art.ts. */
@@ -49,7 +53,7 @@ export const trees: Tree[] = [
   { x: 10, y: 380, kind: "blossom" },
   { x: 60, y: 388, kind: "round" },
   { x: 120, y: 384, kind: "round" },
-  { x: 230, y: 388, kind: "blossom" },
+  { x: 292, y: 386, kind: "blossom" },
   { x: 384, y: 386, kind: "round" },
   { x: 420, y: 390, kind: "round" },
   { x: 560, y: 388, kind: "blossom" },
@@ -76,10 +80,10 @@ export const fences: Rect[] = [
 /** Vegetable garden inside the fenced patch near the resident home. */
 export const GARDEN: Rect = { x: 156, y: 270, w: 60, h: 52 };
 
-export type NpcLook = "resident" | "toast-owner" | "scarf-owner" | "fridge-bot" | "toycrane";
+export type NpcLook = "resident" | "toast-owner" | "scarf-owner" | "fridge-bot" | "toycrane" | "auntie";
 
 /** A villager standing beside a door path. (x, y) is the bottom center; lines cycle each time CLOiD talks. */
-export type Npc = { id: string; name: string; look: NpcLook; x: number; y: number; lines: string[] };
+export type Npc = { id: string; name: string; look: NpcLook; x: number; y: number; lines: string[]; /** 같은 모습의 주민끼리 색을 달리하는 번호. */ tone?: number };
 
 export const NPCS: Npc[] = [
   {
@@ -88,7 +92,7 @@ export const NPCS: Npc[] = [
     look: "resident",
     x: 116,
     y: 336,
-    lines: ["안녕, 클로이드! 오늘도 마을이 참 평화롭지?", "텃밭 양배추가 제법 컸어. 곧 수확해야겠어.", "집안일 도와줘서 늘 고마워."],
+    lines: ["안녕하세요, 클로이드! 오늘도 마을이 참 평화롭죠?", "텃밭 양배추가 제법 컸어요. 곧 수확해야겠어요.", "집안일 도와줘서 늘 고마워요."],
   },
   {
     id: "toast-owner",
@@ -128,6 +132,42 @@ export const NPCS: Npc[] = [
       "내 집에서 AI 프롬프트 미션을 열고 있어. 로봇인 네가 AI를 배우면 제일 빠를걸?",
     ],
   },
+  {
+    id: "auntie-1",
+    name: "수다쟁이 아주머니",
+    look: "auntie",
+    tone: 0,
+    x: 460,
+    y: 346,
+    lines: ["이 집 스카프가 그렇게 포근하대. 나도 줄 서서 기다리는 중이야.", "우진 사장님 솜씨는 이 동네에서 알아주지."],
+  },
+  {
+    id: "auntie-2",
+    name: "털실 아주머니",
+    look: "auntie",
+    tone: 1,
+    x: 474,
+    y: 358,
+    lines: ["털실 색이 올해는 유난히 곱더라. 뭘 고를지 고민이야.", "클로이드, 너도 스카프 사러 왔니? 빨간색이 참 잘 어울리겠다."],
+  },
+  {
+    id: "auntie-3",
+    name: "단골 아주머니",
+    look: "auntie",
+    tone: 2,
+    x: 548,
+    y: 350,
+    lines: ["나는 여기 단골이야. 겨울마다 하나씩 사 간다니까.", "줄이 길어도 괜찮아. 기다리면서 수다 떠는 재미가 있거든."],
+  },
+  {
+    id: "auntie-4",
+    name: "꼼꼼 아주머니",
+    look: "auntie",
+    tone: 3,
+    x: 566,
+    y: 344,
+    lines: ["이거 봐, 뜨개 코가 얼마나 촘촘한지. 사장님은 대충이 없어.", "오늘은 구경만 하려고 했는데, 또 사게 생겼네."],
+  },
 ];
 
 /** 가게나 집에 들어갔을 때 맞아 주는 주인. 대화창에 이 사람의 얼굴이 나온다. */
@@ -143,9 +183,33 @@ export function npcBox(n: Npc): Rect {
   return { x: n.x - 6, y: n.y - 4, w: 12, h: 4 };
 }
 
+/** 마을을 꾸미는 소품. 연못, 벤치, 우물은 통과할 수 없고 꽃밭은 바닥에 깔린 장식이다. */
+// 보리 집으로 가는 길(y 340–352) 아래에 둔다. 길을 가로막으면 안 된다.
+export const POND: Rect = { x: 196, y: 362, w: 84, h: 36 };
+export const WELL: Rect = { x: 136, y: 232, w: 16, h: 16 };
+export const BENCHES: Rect[] = [
+  { x: 252, y: 170, w: 16, h: 10 },
+  { x: 352, y: 238, w: 16, h: 10 },
+];
+export const FLOWER_BEDS: Rect[] = [
+  { x: 104, y: 172, w: 36, h: 10 },
+  { x: 256, y: 236, w: 28, h: 8 },
+  { x: 440, y: 176, w: 36, h: 10 },
+  { x: 560, y: 176, w: 32, h: 10 },
+  { x: 150, y: 364, w: 36, h: 10 },
+];
+export const BUTTERFLY_SPOTS = [
+  { x: 110, y: 160 },
+  { x: 200, y: 110 },
+  { x: 380, y: 190 },
+  { x: 500, y: 170 },
+  { x: 160, y: 360 },
+  { x: 560, y: 380 },
+];
+
 export const PLAYER_START = { x: 320, y: 214 };
 
-export const solids: Rect[] = [...buildings, ...trees.map(trunkOf), ...fences, ...NPCS.map(npcBox)];
+export const solids: Rect[] = [...buildings, ...trees.map(trunkOf), ...fences, ...NPCS.map(npcBox), POND, WELL, ...BENCHES];
 
 export function intersects(a: Rect, b: Rect) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;

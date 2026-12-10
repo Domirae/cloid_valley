@@ -347,21 +347,35 @@ export function drawFlower(ctx: Ctx, x: number, y: number, rand: () => number) {
   rect(ctx, x, y, 1, 1, "#f5b942");
 }
 
-export function drawGarden(ctx: Ctx, r: Rect) {
+/**
+ * 밭. stage는 작물이 자란 단계다. 0은 씨앗만 묻힌 흙, 1은 새싹, 2는 자라는 중,
+ * 3 이상은 양배추와 당근이 다 자란 모습이다.
+ */
+export function drawGarden(ctx: Ctx, r: Rect, stage = 3) {
   rect(ctx, r.x, r.y, r.w, r.h, "#8a5a3b");
   for (let row = 0; row < 4; row++) {
     const y = r.y + 4 + row * 12;
     rect(ctx, r.x + 2, y + 5, r.w - 4, 2, "#6e4630");
     for (let x = r.x + 5; x < r.x + r.w - 4; x += 8) {
-      if (row % 2 === 0) {
-        // cabbage
-        rect(ctx, x - 2, y, 5, 4, "#5fae4e");
-        rect(ctx, x - 1, y + 1, 3, 2, "#8fd46e");
+      if (stage <= 0) {
+        // seed
+        rect(ctx, x, y + 3, 2, 1, "#5a3a26");
+      } else if (stage === 1) {
+        // sprout
+        rect(ctx, x, y + 2, 1, 2, "#4f9a3e");
+        rect(ctx, x - 1, y + 1, 1, 1, "#8fd46e");
+        rect(ctx, x + 1, y + 1, 1, 1, "#8fd46e");
+      } else if (row % 2 === 0) {
+        // cabbage: 2단계는 작고, 3단계는 크다
+        const big = stage >= 3;
+        rect(ctx, x - (big ? 2 : 1), y + (big ? 0 : 1), big ? 5 : 3, big ? 4 : 3, "#5fae4e");
+        rect(ctx, x - (big ? 1 : 0), y + (big ? 1 : 2), big ? 3 : 1, big ? 2 : 1, "#8fd46e");
       } else {
-        // carrot tops
-        rect(ctx, x, y, 1, 3, "#4f9a3e");
-        rect(ctx, x - 1, y + 1, 3, 1, "#6dbb4f");
-        rect(ctx, x, y + 3, 1, 1, "#f08a3c");
+        // carrot tops: 다 자라면 주황 당근 머리가 보인다
+        const big = stage >= 3;
+        rect(ctx, x, y + (big ? 0 : 1), 1, big ? 3 : 2, "#4f9a3e");
+        rect(ctx, x - 1, y + (big ? 1 : 2), 3, 1, "#6dbb4f");
+        if (big) rect(ctx, x, y + 3, 1, 1, "#f08a3c");
       }
     }
   }
@@ -371,15 +385,27 @@ export function drawGarden(ctx: Ctx, r: Rect) {
 // Props
 // ---------------------------------------------------------------------------
 
+/** 픽셀 느낌의 타원 그림자. 바깥은 옅게, 안쪽은 진하게 겹쳐 가장자리를 부드럽게 보이게 한다. */
+export function shadowEllipse(ctx: Ctx, cx: number, cy: number, rx: number, ry: number) {
+  const layer = (rx2: number, ry2: number, alpha: number) => {
+    ctx.fillStyle = `rgba(40, 30, 20, ${alpha})`;
+    for (let y = -ry2; y <= ry2; y++) {
+      const half = Math.round(rx2 * Math.sqrt(1 - (y / ry2) ** 2));
+      ctx.fillRect(cx - half, cy + y, half * 2, 1);
+    }
+  };
+  layer(rx + 2, ry + 1, 0.12);
+  layer(rx, ry, 0.16);
+}
+
 export function drawTree(ctx: Ctx, t: Tree) {
   const { x, y } = t;
   const blossom = t.kind === "blossom";
   const base = blossom ? "#f4a6c4" : "#4f9a46";
   const dark = blossom ? "#d97aa3" : "#3c7d3a";
   const light = blossom ? "#ffd3e3" : "#79c35e";
-  // shadow
-  ctx.fillStyle = C.shadow;
-  ctx.fillRect(x + 2, y + 21, 12, 3);
+  // 해가 왼쪽 위에 있어 그림자가 오른쪽 아래로 길게 눕는다
+  shadowEllipse(ctx, x + 11, y + 22, 9, 3);
   // trunk
   rect(ctx, x + 6, y + 14, 4, 9, C.outline);
   rect(ctx, x + 7, y + 14, 2, 8, C.woodDark);
@@ -428,6 +454,65 @@ export function drawLamp(ctx: Ctx, x: number, y: number) {
   rect(ctx, x - 1, y - 23, 4, 5, C.windowLit);
   rect(ctx, x - 1, y - 23, 1, 2, "#fff6cf");
   rect(ctx, x - 1, y - 2, 4, 2, "#3a3540");
+}
+
+let glowSprite: HTMLCanvasElement | null = null;
+
+/** 따뜻한 불빛 번짐. 밝은 색을 더해 어둠 속에서 빛나 보이게 한다. strength는 0–1. */
+export function drawGlow(ctx: Ctx, x: number, y: number, radius: number, strength: number) {
+  if (strength <= 0.01) return;
+  if (!glowSprite) {
+    glowSprite = document.createElement("canvas");
+    glowSprite.width = glowSprite.height = 64;
+    const g = glowSprite.getContext("2d")!;
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "rgba(255, 214, 120, 0.95)");
+    grad.addColorStop(0.35, "rgba(255, 170, 70, 0.4)");
+    grad.addColorStop(1, "rgba(255, 140, 50, 0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+  }
+  const prev = ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = Math.min(1, strength);
+  ctx.drawImage(glowSprite, x - radius, y - radius, radius * 2, radius * 2);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = prev;
+}
+
+const PUP_COLORS: Record<string, string> = { o: "#3a2a22", b: "#c98a4b", d: "#a76a35", l: "#f6e3c0", e: "#2a1d1f", t: "#ff8a9a" };
+
+// 오른쪽을 보는 강아지 14x10. 머리가 오른쪽, 꼬리가 왼쪽이고 아래 두 줄이 다리다.
+const PUP_BODY = [
+  "..........oo..",
+  "..oooooo.obbo.",
+  ".obbbbbboobbbo",
+  "obbbbbbbbbebbo",
+  "obdbbbbbbbbllo",
+  ".obbbbbbbbllto",
+  "..obbbbbbbooo.",
+  "..oblbbbolo...",
+];
+const PUP_LEGS = [
+  ["..oo.oo..oo...", "..oo.oo..oo..."],
+  ["..o.oo.oo.o...", "..o.oo.oo.o..."],
+];
+const PUP_SIT_LEGS = ["..oo.....oo...", "..oo.....oo..."];
+
+/** 강아지. (x, y)는 발 밑 가운데. sit이면 가만히 앉아 있고, 아니면 frame(0/1)에 따라 다리를 번갈아 움직인다. */
+export function drawPup(ctx: Ctx, x: number, y: number, facing: "left" | "right", frame: number, sit = false) {
+  ctx.fillStyle = C.shadow;
+  ctx.fillRect(x - 6, y - 1, 13, 2);
+  const rows = [...PUP_BODY, ...(sit ? PUP_SIT_LEGS : PUP_LEGS[frame % 2])];
+  const top = y - rows.length + (sit ? 1 : 0);
+  rows.forEach((row, ry) =>
+    [...row].forEach((ch, rx) => {
+      if (ch === ".") return;
+      const px = facing === "right" ? x - 7 + rx : x + 6 - rx;
+      ctx.fillStyle = PUP_COLORS[ch];
+      ctx.fillRect(px, top + ry, 1, 1);
+    }),
+  );
 }
 
 export function drawBench(ctx: Ctx, x: number, y: number) {
@@ -701,7 +786,35 @@ function drawAcademy(ctx: Ctx, b: Building) {
   doorAt(ctx, x + w / 2, y + h - 1, "#4a6aa0");
 }
 
+/** 초록 지붕의 통나무집: 해바라기 화분이 현관 옆에 있다. */
+function drawCabin(ctx: Ctx, b: Building) {
+  pitchedHouse(ctx, b, 28, "#ead9b8", "#d2bd94", ["#4f7a4f", "#3b5f3b", "#6a9a6a"]);
+  const { x, y, w, h } = b;
+  rect(ctx, x + 4, y + 24, w - 8, 2, C.woodDark);
+  windowAt(ctx, x + 9, y + 32);
+  windowAt(ctx, x + w - 19, y + 32);
+  doorAt(ctx, x + w / 2, y + h - 1, "#7a4a2b");
+  // 해바라기 화분
+  rect(ctx, x + w / 2 + 12, y + h - 12, 5, 5, C.outline);
+  rect(ctx, x + w / 2 + 13, y + h - 11, 3, 3, "#ffd23c");
+  rect(ctx, x + w / 2 + 14, y + h - 10, 1, 1, "#7a4a2b");
+  rect(ctx, x + w / 2 + 14, y + h - 7, 1, 3, "#4f8a3f");
+}
+
+/** 파란 지붕의 작은 집: 창가에 화분이 놓여 있다. */
+function drawVilla(ctx: Ctx, b: Building) {
+  pitchedHouse(ctx, b, 26, "#f4e4d0", "#dcc7aa", ["#4d6f9e", "#3a5578", "#6b8fbf"]);
+  const { x, y, w, h } = b;
+  windowAt(ctx, x + 10, y + 30);
+  windowAt(ctx, x + w - 20, y + 30);
+  doorAt(ctx, x + w / 2, y + h - 1, "#4a6aa0");
+  rect(ctx, x + 9, y + 41, 12, 2, "#ff9ec4");
+  rect(ctx, x + w - 21, y + 41, 12, 2, "#c9a7ff");
+}
+
 const BUILDING_ART: Record<Building["style"], (ctx: Ctx, b: Building) => void> = {
+  cabin: drawCabin,
+  villa: drawVilla,
   academy: drawAcademy,
   dome: drawDome,
   cottage: drawCottage,
@@ -711,9 +824,13 @@ const BUILDING_ART: Record<Building["style"], (ctx: Ctx, b: Building) => void> =
 };
 
 export function drawBuilding(ctx: Ctx, b: Building) {
-  // ground shadow on the right and bottom
+  // 오른쪽 아래로 드리운 그림자: 아래 띠와 오른쪽 벽 옆 조각을 옅은 층과 진한 층으로 겹친다
+  ctx.fillStyle = "rgba(40, 30, 20, 0.12)";
+  ctx.fillRect(b.x + 4, b.y + b.h - 1, b.w + 4, 6);
+  ctx.fillRect(b.x + b.w, b.y + b.h - 18, 8, 18);
   ctx.fillStyle = C.shadow;
-  ctx.fillRect(b.x + 4, b.y + b.h, b.w, 3);
+  ctx.fillRect(b.x + 4, b.y + b.h, b.w + 2, 3);
+  ctx.fillRect(b.x + b.w, b.y + b.h - 12, 4, 12);
   BUILDING_ART[b.style](ctx, b);
 }
 
@@ -898,8 +1015,52 @@ function drawToycrane(ctx: Ctx, x: number, y: number) {
   );
 }
 
-export function drawNpc(ctx: Ctx, look: NpcLook, x: number, y: number) {
-  if (look === "toycrane") drawToycrane(ctx, x, y);
+/** 스카프 가게 앞에 모여 선 아주머니들. tone으로 머리 색과 옷 색을 달리한다. */
+const AUNTIE_TONES = [
+  { hair: "#5a3a2a", hairLight: "#7a5340", top: "#e2574c" },
+  { hair: "#a9abb8", hairLight: "#d4d6df", top: "#6fa8dc" },
+  { hair: "#3b2a26", hairLight: "#5a443d", top: "#8fd46e" },
+  { hair: "#a8603a", hairLight: "#c98458", top: "#c9a7ff" },
+];
+
+function drawAuntie(ctx: Ctx, x: number, y: number, tone: number) {
+  const t = AUNTIE_TONES[tone % AUNTIE_TONES.length];
+  const left = x - 7;
+  const top = y - 26;
+  const o = (px: number, py: number, w: number, h: number, c: string): Part => [left + px, top + py, w, h, c];
+  rect(ctx, left + 2, y - 1, 10, 2, C.shadow);
+  drawParts(
+    ctx,
+    [
+      o(2, 0, 10, 6, t.hair), // 풍성한 파마머리
+      o(3, 3, 8, 8, "#f2cfa5"),
+      o(3, 11, 8, 10, t.top),
+      o(1, 12, 2, 7, t.top),
+      o(11, 12, 2, 7, t.top),
+      o(1, 19, 2, 2, "#f2cfa5"),
+      o(11, 19, 2, 2, "#f2cfa5"),
+      o(4, 21, 3, 3, "#5a4238"),
+      o(7, 21, 3, 3, "#5a4238"),
+    ],
+    [
+      o(3, 1, 3, 1, t.hairLight),
+      o(8, 2, 2, 1, t.hairLight),
+      o(2, 5, 1, 3, t.hair),
+      o(11, 5, 1, 3, t.hair),
+      o(5, 7, 1, 1, C.outline),
+      o(8, 7, 1, 1, C.outline),
+      o(3, 8, 1, 1, "#f2a9a0"),
+      o(10, 8, 1, 1, "#f2a9a0"),
+      o(6, 9, 2, 1, "#d9667a"),
+      o(5, 14, 4, 1, "#ffffff"), // 목에 두른 작은 스카프
+      o(10, 16, 3, 3, "#8a5a3b"), // 손가방
+    ],
+  );
+}
+
+export function drawNpc(ctx: Ctx, look: NpcLook, x: number, y: number, tone = 0) {
+  if (look === "auntie") drawAuntie(ctx, x, y, tone);
+  else if (look === "toycrane") drawToycrane(ctx, x, y);
   else if (look === "toast-owner") drawToastOwner(ctx, x, y);
   else if (look === "scarf-owner") drawScarfOwner(ctx, x, y);
   else if (look === "fridge-bot") drawFridgeBot(ctx, x, y);
@@ -1025,7 +1186,24 @@ function portraitToycrane(r: Paint) {
   r(24, 22, 2, 1, "#f2a9a0");
 }
 
+function portraitAuntie(r: Paint) {
+  r(0, 0, 36, 36, "#f8dfe6");
+  outlined(r, 3, 30, 30, 6, "#e2574c");
+  r(14, 30, 8, 3, "#ffffff"); // 작은 스카프
+  outlined(r, 5, 3, 26, 14, "#5a3a2a"); // 풍성한 파마머리
+  r(8, 5, 6, 1, "#7a5340");
+  r(20, 7, 5, 1, "#7a5340");
+  outlined(r, 9, 9, 18, 19, "#f2cfa5"); // face
+  r(15, 28, 6, 2, "#e8b98e");
+  r(9, 9, 18, 3, "#5a3a2a"); // fringe
+  eyes(r, 17, 13, 21);
+  r(11, 21, 2, 1, "#f2a9a0");
+  r(23, 21, 2, 1, "#f2a9a0");
+  r(15, 23, 6, 1, "#d9667a");
+}
+
 const PORTRAIT_DRAW: Record<NpcLook, (r: Paint) => void> = {
+  auntie: portraitAuntie,
   toycrane: portraitToycrane,
   "toast-owner": portraitToastOwner,
   "scarf-owner": portraitScarfOwner,
