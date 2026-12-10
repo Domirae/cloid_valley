@@ -59,23 +59,31 @@ export type GameAudio = {
   sfx(name: SfxName): void;
   toggleMute(): boolean;
   isMuted(): boolean;
+  /** 설정 창의 배경음악/효과음 켜기. 전체 음소거(M)와 따로 저장된다. */
+  isMusicOn(): boolean;
+  setMusic(on: boolean): void;
+  isSfxOn(): boolean;
+  setSfx(on: boolean): void;
   /** 탭이 가려지면 멈추고 돌아오면 이어서 재생한다. */
   setHidden(hidden: boolean): void;
   dispose(): void;
   debug(): { state: string; steps: number } | null;
 };
 
-function readMuted() {
+const MUSIC_OFF_KEY = "cloidvalley.musicOff";
+const SFX_OFF_KEY = "cloidvalley.sfxOff";
+
+function readFlag(key: string) {
   try {
-    return window.localStorage.getItem(MUTE_KEY) === "1";
+    return window.localStorage.getItem(key) === "1";
   } catch {
     return false;
   }
 }
 
-function writeMuted(muted: boolean) {
+function writeFlag(key: string, value: boolean) {
   try {
-    window.localStorage.setItem(MUTE_KEY, muted ? "1" : "0");
+    window.localStorage.setItem(key, value ? "1" : "0");
   } catch {
     // 저장할 수 없어도 소리 설정은 이번 방문 동안 유지된다.
   }
@@ -87,7 +95,9 @@ export function createAudio(): GameAudio {
   let timer: ReturnType<typeof setInterval> | null = null;
   let nextTime = 0;
   let step = 0;
-  let muted = readMuted();
+  let muted = readFlag(MUTE_KEY);
+  let musicOn = !readFlag(MUSIC_OFF_KEY);
+  let sfxOn = !readFlag(SFX_OFF_KEY);
   let hidden = false;
 
   const play = (when: number, midi: number, dur: number, type: OscillatorType, gain: number) => {
@@ -110,8 +120,8 @@ export function createAudio(): GameAudio {
       const i = step % MELODY.length;
       const lead = MELODY[i];
       const bass = BASS[i];
-      if (lead !== null) play(nextTime, lead, STEP * 1.8, "square", 0.05);
-      if (bass !== null) play(nextTime, bass, STEP * 3.6, "triangle", 0.16);
+      if (musicOn && lead !== null) play(nextTime, lead, STEP * 1.8, "square", 0.05);
+      if (musicOn && bass !== null) play(nextTime, bass, STEP * 3.6, "triangle", 0.16);
       nextTime += STEP;
       step++;
     }
@@ -139,17 +149,27 @@ export function createAudio(): GameAudio {
       else void ctx.resume();
     },
     sfx(name) {
-      if (!ctx || muted) return;
+      if (!ctx || muted || !sfxOn) return;
       const now = ctx.currentTime;
       for (const t of SFX[name]) play(now + t.at, t.midi, t.dur, t.type, t.gain);
     },
     toggleMute() {
       muted = !muted;
-      writeMuted(muted);
+      writeFlag(MUTE_KEY, muted);
       applyMute();
       return muted;
     },
     isMuted: () => muted,
+    isMusicOn: () => musicOn,
+    setMusic(on) {
+      musicOn = on;
+      writeFlag(MUSIC_OFF_KEY, !on);
+    },
+    isSfxOn: () => sfxOn,
+    setSfx(on) {
+      sfxOn = on;
+      writeFlag(SFX_OFF_KEY, !on);
+    },
     setHidden(value) {
       hidden = value;
       if (!ctx) return;
