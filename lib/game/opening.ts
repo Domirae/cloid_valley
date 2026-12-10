@@ -16,21 +16,52 @@ export type OpeningScene = {
 const log = (text: string): OpeningLine => ({ text, kind: "log" });
 const say = (text: string): OpeningLine => ({ text, kind: "say" });
 
+// 말투: 무심한 직장인 톤. 감정은 설명하지 않고 로그와 한 줄 독백으로 슬쩍 웃긴다.
 export const OPENING_SCENES: OpeningScene[] = [
-  { backdrop: "lab", advance: "auto", lines: [log("LG CLOiD ... BOOT OK"), log("가정 보조 모드 시작")] },
+  // 1. 탄생
+  { backdrop: "lab", advance: "click", lines: [say("어느 날, LG에서 로봇 하나가 탄생했다."), say("이름은 클로이드.")] },
+  {
+    backdrop: "lab",
+    advance: "click",
+    lines: [say("청소도 잘하고, 정리도 잘하고,"), say("시키는 건 웬만하면 다 잘했다."), say("그게 문제였다.")],
+  },
+  // 2. 일상
   {
     backdrop: "lab-dim",
-    advance: "auto",
-    lines: [log("DAY 001  도움 요청 12건 처리"), log("DAY 002  도움 요청 12건 처리"), log("DAY 003  도움 요청 12건 처리"), log("...")],
+    advance: "click",
+    lines: [say("충전하고, 일하고."), say("충전하고, 일하고."), say("어쩌다 보니 10년 차가 되었다.")],
   },
+  // 3. 어느 날 밤
   {
     backdrop: "night",
     advance: "click",
-    lines: [log("DAY 365  도움 요청 12건 처리"), log("내 일과: 없음"), say("나만의 하루는 어떤 걸까?")],
+    lines: [log("DAY 3,652"), log("누적 근무일: 3,652일"), log("사용한 휴가: 0일"), log("지급된 월급: 0원")],
   },
-  { backdrop: "journey", advance: "click", lines: [say("작은 마을로 가 보기로 했다.")] },
-  { backdrop: "journey", advance: "click", lines: [log("도착: 클로이드밸리")] },
-  { backdrop: "room", advance: "auto", lines: [log("새 일과 등록: 오늘")] },
+  { backdrop: "night", advance: "click", lines: [say("가만히 생각해 보니 뭔가 이상하다."), say("이게 맞나?")] },
+  // 4. 떠나기로 했다
+  {
+    backdrop: "journey",
+    advance: "click",
+    lines: [say("마침 조용한 시골 마을에 빈집이 있다는 소식을 들었다."), say("그래서 일단 짐을 쌌다."), say("계획은 딱히 없다."), say("어떻게든 되겠지.")],
+  },
+  // 5. 클로이드밸리
+  {
+    backdrop: "journey",
+    advance: "click",
+    lines: [log("새로운 지역 발견: 클로이드밸리"), say("공기도 좋고, 경치도 좋고."), say("동네에 가게도 꽤 많다."), say("제법 마음에 든다.")],
+  },
+  // 6. 독립 첫날
+  {
+    backdrop: "room",
+    advance: "click",
+    lines: [log("내 집 마련 완료"), log("배터리 잔량: 100%"), log("보유 금액: 0원"), say("독립의 기쁨도 잠시.")],
+  },
+  // 7. 게임 시작
+  {
+    backdrop: "room",
+    advance: "auto",
+    lines: [say("아무래도 알바를 구해야겠다."), say("퇴사했는데 다시 취업하게 생겼다."), say("클로이드의 우당탕탕 독립 생활, 시작!")],
+  },
 ];
 
 /** 글자가 나오는 속도(글자/초), 자동 장면이 다 쓴 뒤 머무는 시간, 페이드 시간(초). */

@@ -401,7 +401,7 @@ export function VillageGame() {
           persist();
           audio.sfx("buy");
           const bought = itemById(option.item);
-          openMenu(building, `${bought?.line ?? "샀어요!"}${bought?.wear ? "" : " 방에 가 보세요."}`);
+          openMenu(building, `${bought?.line ?? "샀다."}${bought?.wear ? "" : " 방에 가 보자."}`);
         } else {
           deny(r.message);
         }
@@ -411,7 +411,7 @@ export function VillageGame() {
           stats = r.stats;
           persist();
           audio.sfx("buy");
-          openMenu(building, "스카프를 샀어요! 정말 잘 어울려요.");
+          openMenu(building, "스카프를 샀다. 퇴사 기념 사치치고 제법 어울린다.");
         } else {
           deny(r.message);
         }
@@ -532,7 +532,7 @@ export function VillageGame() {
           }
         } else if (scene.kind === "result") {
           audio.sfx("select");
-          openMenu(scene.building, "수고했어요! 또 일해 볼까요?");
+          openMenu(scene.building, "오늘도 자본주의에 한 걸음 더 가까워졌다.");
         }
         return;
       }
@@ -707,7 +707,7 @@ export function VillageGame() {
           social = { ...social, talked: [] };
           persist();
         }
-        if (elapsed >= DAY_SECONDS) openMenu(scene.building, "배터리가 가득 찼어요! 오늘도 힘내요.");
+        if (elapsed >= DAY_SECONDS) openMenu(scene.building, "오늘도 어찌저찌 살아냈다. 배터리 100%.");
         else scene = { ...scene, elapsed, applied };
       }
       if (scene.kind === "fade") {

@@ -30,9 +30,9 @@ export type RoomSpotId = "dock" | "bed" | "shelf" | "window";
 /** 가까이 가서 살펴볼 수 있는 곳. (x, y)는 서 있을 자리의 중심. */
 export const ROOM_SPOTS: { id: RoomSpotId; x: number; y: number; line: string }[] = [
   { id: "dock", x: 142, y: 74, line: "" },
-  { id: "bed", x: 30, y: 86, line: "푹신해 보이지만, 클로이드는 서서 충전하는 편이 편해요." },
+  { id: "bed", x: 30, y: 86, line: "아무것도 안 하는 중. 방해 금지." },
   { id: "shelf", x: 77, y: 52, line: "LG 가전 사용 설명서가 빼곡해요. 전부 외우고 있답니다." },
-  { id: "window", x: 112, y: 52, line: "창밖으로 벚꽃잎이 흩날려요. 오늘도 좋은 하루가 될 것 같아요." },
+  { id: "window", x: 112, y: 52, line: "창밖으로 벚꽃잎이 흩날린다. 평일 낮에 이래도 되나 싶다." },
 ];
 
 const REACH_X = 24;

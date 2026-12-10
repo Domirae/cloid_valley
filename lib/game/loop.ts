@@ -34,8 +34,8 @@ export function isJobId(id: string): id is JobId {
 
 export function work(stats: Stats, id: JobId, batteryLevel = 0): Outcome {
   const job = { ...JOBS[id], drain: drainFor(JOBS[id].drain, batteryLevel) };
-  if (job.oncePerDay && stats.choreDone) return { ok: false, message: "오늘은 도울 일이 없어요" };
-  if (stats.battery < job.drain) return { ok: false, message: "배터리가 부족해요. 집에서 충전하세요" };
+  if (job.oncePerDay && stats.choreDone) return { ok: false, message: "오늘 업무는 마감. 더 하면 야근이다" };
+  if (stats.battery < job.drain) return { ok: false, message: "이슈 발생: 체력 이슈. 집에서 충전하세요" };
   return {
     ok: true,
     stats: {
@@ -54,7 +54,7 @@ export function recharge(stats: Stats): Stats {
 
 export function buyScarf(stats: Stats): Outcome {
   if (stats.scarf) return { ok: false, message: "이미 스카프를 가지고 있어요" };
-  if (stats.money < SCARF_PRICE) return { ok: false, message: "돈이 조금 부족해요" };
+  if (stats.money < SCARF_PRICE) return { ok: false, message: "마음만은 부자입니다" };
   return { ok: true, stats: { ...stats, money: stats.money - SCARF_PRICE, scarf: true } };
 }
 

@@ -27,12 +27,12 @@ function playThrough() {
 }
 
 describe("오프닝", () => {
-  it("여섯 장면이 이야기 순서대로 있다", () => {
-    expect(OPENING_SCENES.map((s) => s.backdrop)).toEqual(["lab", "lab-dim", "night", "journey", "journey", "room"]);
+  it("아홉 장면이 이야기 순서대로 있다", () => {
+    expect(OPENING_SCENES.map((s) => s.backdrop)).toEqual(["lab", "lab", "lab-dim", "night", "night", "journey", "journey", "room", "room"]);
   });
 
   it("모든 장면을 순서대로 지나 끝난다", () => {
-    expect(playThrough()).toEqual({ done: true, seen: [0, 1, 2, 3, 4, 5] });
+    expect(playThrough()).toEqual({ done: true, seen: [0, 1, 2, 3, 4, 5, 6, 7, 8] });
   });
 
   it("글자는 페이드 인 뒤부터 한 글자씩 나온다", () => {
@@ -58,9 +58,10 @@ describe("오프닝", () => {
   });
 
   it("자동 장면은 다 쓴 뒤 잠시 머물고 넘어간다", () => {
-    const end = typingEnd(OPENING_SCENES[0]);
-    expect(stepOpening({ index: 0, t: end, leaving: null }, AUTO_HOLD / 2)).toMatchObject({ leaving: null });
-    expect(stepOpening({ index: 0, t: end + AUTO_HOLD, leaving: null }, 0.01)).toMatchObject({ leaving: 0 });
+    const last = OPENING_SCENES.length - 1;
+    const end = typingEnd(OPENING_SCENES[last]);
+    expect(stepOpening({ index: last, t: end, leaving: null }, AUTO_HOLD / 2)).toMatchObject({ leaving: null });
+    expect(stepOpening({ index: last, t: end + AUTO_HOLD, leaving: null }, 0.01)).toMatchObject({ leaving: 0 });
   });
 
   it("장면 시작은 어둠에서 밝아지고 끝은 다시 어두워진다", () => {

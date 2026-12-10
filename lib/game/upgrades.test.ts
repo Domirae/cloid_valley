@@ -23,7 +23,7 @@ describe("업그레이드", () => {
   });
 
   it("돈이 모자라면 사지 못한다", () => {
-    expect(buyUpgrade({ ...INITIAL_STATS, money: 50 }, NEW_UPGRADES, "speed")).toEqual({ ok: false, message: "돈이 조금 부족해요" });
+    expect(buyUpgrade({ ...INITIAL_STATS, money: 50 }, NEW_UPGRADES, "speed")).toEqual({ ok: false, message: "마음만은 부자입니다" });
   });
 
   it("끝까지 올리면 더 사지 못하고 가격도 없다", () => {
