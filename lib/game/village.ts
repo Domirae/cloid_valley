@@ -210,6 +210,11 @@ export const BUTTERFLY_SPOTS = [
 /** 광장의 마을 축제 모금함. 길을 막지 않는 광장 남서쪽에 둔다. */
 export const FUND_BOX: Rect = { x: 290, y: 228, w: 12, h: 10 };
 
+/** 2단계 이후 광장 북서쪽에 놓이는 축제 탁자. 통과할 수 없다. */
+export const FESTIVAL_TABLE: Rect = { x: 282, y: 164, w: 16, h: 10 };
+/** 3단계 이후 광장 북동쪽에 깔리는 낮은 무대. 걸어서 올라설 수 있다. */
+export const FESTIVAL_STAGE: Rect = { x: 338, y: 170, w: 32, h: 20 };
+
 export const PLAYER_START = { x: 320, y: 214 };
 
 export const solids: Rect[] = [...buildings, ...trees.map(trunkOf), ...fences, ...NPCS.map(npcBox), POND, WELL, FUND_BOX, ...BENCHES];
@@ -226,6 +231,12 @@ export function overlapsSolid(box: Rect) {
 export type World = { width: number; height: number; solids: readonly Rect[] };
 
 export const VILLAGE_WORLD: World = { width: MAP_WIDTH, height: MAP_HEIGHT, solids };
+const FESTIVAL_WORLD: World = { ...VILLAGE_WORLD, solids: [...solids, FESTIVAL_TABLE] };
+
+/** 축제 모금 단계에 따른 마을. 탁자가 놓인 2단계부터 장애물이 하나 늘어난다. */
+export function villageWorldOf(festivalStage: number): World {
+  return festivalStage >= 2 ? FESTIVAL_WORLD : VILLAGE_WORLD;
+}
 
 export function overlapsWorld(world: World, box: Rect) {
   return world.solids.some((s) => intersects(box, s));

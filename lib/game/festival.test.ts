@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { FESTIVAL_STAGES, NEW_FESTIVAL, cleanFestival, donate, fundOptions, isFestivalOpen, nextDonation } from "@/lib/game/festival";
+import { FESTIVAL_STAGES, NEW_FESTIVAL, cleanFestival, donate, festivalLineOf, fundOptions, gatherSpots, isFestivalOpen, nextDonation } from "@/lib/game/festival";
 import { INITIAL_STATS } from "@/lib/game/loop";
+import { NPCS } from "@/lib/game/village";
 
 const rich = { ...INITIAL_STATS, money: 1000 };
 
@@ -53,5 +54,22 @@ describe("마을 축제 모금", () => {
 
   it("축제가 열리기 전에는 본 것으로 읽지 않는다", () => {
     expect(cleanFestival({ stage: 1, seen: true })).toEqual({ stage: 1, seen: false });
+  });
+});
+
+describe("축제 장면 배치", () => {
+  it("주민마다 자리가 하나씩 있고 서로 겹치지 않는다", () => {
+    const spots = gatherSpots(8);
+    expect(spots).toHaveLength(8);
+    expect(new Set(spots.map((s) => `${s.x},${s.y}`)).size).toBe(8);
+  });
+
+  it("자리는 모두 광장 둘레 좌우 80 안에 있다", () => {
+    for (const s of gatherSpots(9)) expect(Math.abs(s.x - 320)).toBeLessThanOrEqual(80);
+  });
+
+  it("모든 주민에게 대사가 있다", () => {
+    for (const n of NPCS) expect(festivalLineOf(n.id)).not.toBe("오늘은 정말 좋은 날이야!");
+    expect(festivalLineOf("nobody")).toBe("오늘은 정말 좋은 날이야!");
   });
 });

@@ -1,10 +1,11 @@
+import { FESTIVAL_DONE, type Festival } from "@/lib/game/festival";
 import { MAX_AFFINITY, FAVORS, type Social } from "@/lib/game/favors";
 import type { Stats } from "@/lib/game/loop";
 import { SHOP_ITEMS } from "@/lib/game/shop";
 import { UPGRADE_KINDS, UPGRADE_SPECS, type Upgrades } from "@/lib/game/upgrades";
 
 /** 업적 조건이 보는 게임 상태. */
-export type Progress = { stats: Stats; items: readonly string[]; upgrades: Upgrades; social: Social };
+export type Progress = { stats: Stats; items: readonly string[]; upgrades: Upgrades; social: Social; festival: Festival };
 
 export type Achievement = {
   id: string;
@@ -44,6 +45,18 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     title: "절친 탄생",
     hint: "주민 한 명과 호감도를 최대로 올린다",
     met: ({ social }) => Object.values(social.affinity).some((n) => n >= MAX_AFFINITY),
+  },
+  {
+    id: "festival-start",
+    title: "축제 준비 시작",
+    hint: "마을 축제 모금함에 처음으로 기부한다",
+    met: ({ festival }) => festival.stage >= 1,
+  },
+  {
+    id: "festival-done",
+    title: "클로이드밸리 축제",
+    hint: "모금을 모두 채워 광장에서 축제를 연다",
+    met: ({ festival }) => festival.stage >= FESTIVAL_DONE,
   },
 ];
 

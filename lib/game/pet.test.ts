@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { newlyUnlocked } from "@/lib/game/achievements";
+import { NEW_FESTIVAL } from "@/lib/game/festival";
 import { NEW_SOCIAL, cleanSocial, type Social } from "@/lib/game/favors";
 import { INITIAL_STATS } from "@/lib/game/loop";
 import { PUP_SPOT, breadGiftDue, followStep, meetPup, nearPup, pupStray } from "@/lib/game/pet";
 import { NEW_UPGRADES } from "@/lib/game/upgrades";
 import { overlapsSolid } from "@/lib/game/village";
 
-const start = { stats: INITIAL_STATS, items: [], upgrades: NEW_UPGRADES, social: NEW_SOCIAL };
+const start = { stats: INITIAL_STATS, items: [], upgrades: NEW_UPGRADES, social: NEW_SOCIAL, festival: NEW_FESTIVAL };
 const social = (pet: Social["pet"]): Social => ({ ...NEW_SOCIAL, pet });
 
 describe("식빵 선물", () => {

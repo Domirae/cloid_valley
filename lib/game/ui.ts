@@ -430,134 +430,8 @@ export function dialogOptionRects(count: number): ButtonRect[] {
   return Array.from({ length: count }, (_, i) => ({ x: 68, y: y + 35 + i * 11 - 5, w: 264, h: 10 }));
 }
 
-function leaf(ctx: Ctx, s: number, x: number, y: number, flip = false) {
-  // 8x6 잎사귀 한 장. flip이면 좌우를 뒤집는다.
-  const rows = ["...oooo.", ".oogggoo", "ogglgggo", "ogggggo.", ".oggoo..", "o.oo...."];
-  const color: Record<string, string> = { o: "#2f5e2a", g: "#5fae4e", l: "#9fdc7a" };
-  rows.forEach((row, ry) =>
-    [...row].forEach((ch, rx) => {
-      if (ch !== ".") rectS(ctx, s, x + (flip ? 7 - rx : rx), y + ry, 1, 1, color[ch]);
-    }),
-  );
-}
-
-/** 로고를 그리는 해상도(논리 픽셀당 화소 수). 낮게 그려 키우면 픽셀아트처럼 보인다. */
-const LOGO_RES = 2;
-const logoCache = new Map<string, HTMLCanvasElement>();
-
-/**
- * 나무 판자를 깎아 만든 듯한 글자. 글자마다 조금씩 기울이고 높이를 흔들고,
- * 나뭇결, 윗면 하이라이트, 진한 테두리와 그림자를 넣는다.
- */
-function woodLogo(text: string, size: number, depth: number) {
-  const key = `${text}-${size}`;
-  const hit = logoCache.get(key);
-  if (hit) return hit;
-  const r = LOGO_RES;
-  const fontPx = size * r;
-  const font = `900 ${fontPx}px ${UI_FONT}`;
-  const measure = document.createElement("canvas").getContext("2d")!;
-  measure.font = font;
-  const chars = [...text];
-  const gap = fontPx * -0.02;
-  const widths = chars.map((c) => measure.measureText(c).width);
-  const pad = fontPx * 0.3;
-  const width = Math.ceil(widths.reduce((a, b) => a + b + gap, 0) + pad * 2);
-  const height = Math.ceil(fontPx * 1.25 + depth * r + pad);
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d")!;
-  ctx.font = font;
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "center";
-  ctx.lineJoin = "round";
-
-  // 글자 하나하나의 위치와 기울기
-  const placed: { c: string; x: number; y: number; a: number; w: number }[] = [];
-  let x = pad;
-  chars.forEach((c, i) => {
-    const wob = Math.sin(i * 2.3 + size);
-    placed.push({ c, x: x + widths[i] / 2, y: pad * 0.6 + fontPx * 0.55 + wob * fontPx * 0.05, a: Math.cos(i * 1.7 + size) * 0.07, w: widths[i] });
-    x += widths[i] + gap;
-  });
-  const each = (fn: (p: (typeof placed)[number]) => void) =>
-    placed.forEach((p) => {
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.a);
-      fn(p);
-      ctx.restore();
-    });
-
-  // 1) 글자 면: 위는 밝은 황금색, 아래는 진한 주황 나무색
-  const grad = ctx.createLinearGradient(0, 0, 0, fontPx * 1.2);
-  grad.addColorStop(0, "#ffe08a");
-  grad.addColorStop(0.45, "#f2b544");
-  grad.addColorStop(1, "#c97a26");
-  ctx.fillStyle = grad;
-  each((p) => ctx.fillText(p.c, 0, 0));
-
-  // 2) 나뭇결과 판자 이음새: 글자 면 위에만 칠한다
-  ctx.globalCompositeOperation = "source-atop";
-  for (let y = 0; y < height; y += r * 3) {
-    ctx.fillStyle = (y / (r * 3)) % 3 === 0 ? "rgba(140, 70, 20, 0.55)" : "rgba(160, 90, 30, 0.25)";
-    for (let gx = 0; gx < width; gx += r * 2) {
-      const dy = Math.round(Math.sin(gx / (r * 9) + y) * r);
-      ctx.fillRect(gx, y + dy, r * 2, r);
-    }
-  }
-  for (const p of placed) {
-    ctx.fillStyle = "rgba(255, 248, 210, 0.7)";
-    ctx.fillRect(p.x - p.w / 2, p.y - fontPx * 0.42, p.w, r);
-  }
-  ctx.globalCompositeOperation = "source-over";
-
-  // 3) 테두리와 두께감: 글자 뒤에 진한 갈색을 겹쳐 깎은 나무처럼 만든다
-  ctx.globalCompositeOperation = "destination-over";
-  ctx.strokeStyle = "#5a2f12";
-  ctx.lineWidth = r * 3;
-  each((p) => ctx.strokeText(p.c, 0, 0));
-  ctx.fillStyle = "#3d1f0c";
-  ctx.strokeStyle = "#3d1f0c";
-  for (let d = 1; d <= depth; d++) {
-    each((p) => {
-      ctx.strokeText(p.c, 0, d * r);
-      ctx.fillText(p.c, 0, d * r);
-    });
-  }
-  ctx.globalCompositeOperation = "source-over";
-
-  // 4) 픽셀 느낌: 알파를 0 또는 1로 잘라 흐릿한 가장자리를 없앤다
-  const img = ctx.getImageData(0, 0, width, height);
-  for (let i = 3; i < img.data.length; i += 4) img.data[i] = img.data[i] > 110 ? 255 : 0;
-  ctx.putImageData(img, 0, 0);
-
-  logoCache.set(key, canvas);
-  return canvas;
-}
-
-/** 타이틀 화면: 전용 풍경 위에 로고 간판, 가게 이름판, 세 버튼을 얹는다. */
-export function drawTitle(ctx: Ctx, s: number, sel: number, canContinue: boolean, shops: { name: string; x: number; y: number; w: number }[]) {
-  // 로고: 나무 글자
-  ctx.imageSmoothingEnabled = false;
-  const main = woodLogo("CLOiD VALLEY", 27, 6);
-  const k = s / LOGO_RES;
-  ctx.drawImage(main, Math.round((200 - main.width / LOGO_RES / 2) * s), Math.round(24 * s), Math.round(main.width * k), Math.round(main.height * k));
-  const halfW = main.width / LOGO_RES / 2;
-  leaf(ctx, s, 200 - halfW - 4, 28);
-  leaf(ctx, s, 200 - halfW + 4, 23, true);
-  leaf(ctx, s, 200 + halfW - 6, 26, true);
-  leaf(ctx, s, 200 + halfW - 2, 58);
-
-  ctx.font = `bold ${Math.round(6 * s)}px ${UI_FONT}`;
-  for (const shop of shops) {
-    const w = Math.ceil(ctx.measureText(shop.name).width / s) + 8;
-    const cx = Math.min(shop.x + shop.w / 2, VIEW_W - w / 2 - 2);
-    board(ctx, s, Math.round(cx - w / 2), shop.y + 18, w, 11);
-    boardText(ctx, s, shop.name, Math.round(cx - w / 2) + w / 2, shop.y + 23.5);
-  }
-
+/** 타이틀 화면: 배경 그림(로고 포함) 위에 세 버튼을 얹는다. */
+export function drawTitle(ctx: Ctx, s: number, sel: number, canContinue: boolean) {
   const labels = ["새 게임", "이어하기", "설정"];
   TITLE_BUTTONS.forEach((b, i) => {
     const disabled = i === 1 && !canContinue;
@@ -632,12 +506,15 @@ export function drawToast(ctx: Ctx, s: number, title: string, age: number, life:
   leftText(ctx, s, title, x + w / 2 - ctx.measureText(title).width / s / 2, y + 16, "#ffd98a");
 }
 
-/** 도감: 업적 목록. 얻은 것은 이름과 조건을, 못 얻은 것은 조건만 흐리게 보여 준다. */
+/** 도감: 업적 목록. 얻은 것은 이름과 조건을, 못 얻은 것은 조건만 흐리게 보여 준다. 8개를 넘으면 2열로 나눈다. */
 export function drawBook(ctx: Ctx, s: number, rows: { title: string; hint: string; done: boolean }[]) {
   dim(ctx);
-  const w = 300;
+  const cols = rows.length > 8 ? 2 : 1;
+  const perCol = Math.ceil(rows.length / cols);
+  const w = cols === 2 ? 388 : 300;
+  const colW = (w - 16) / cols;
   const rowH = 22;
-  const h = 34 + rows.length * rowH;
+  const h = 34 + perCol * rowH;
   const x = Math.round((VIEW_W - w) / 2);
   const y = Math.round((VIEW_H - h) / 2);
   board(ctx, s, x, y, w, h);
@@ -645,16 +522,45 @@ export function drawBook(ctx: Ctx, s: number, rows: { title: string; hint: strin
   ctx.font = `bold ${Math.round(7 * s)}px ${UI_FONT}`;
   leftText(ctx, s, `도감과 업적 (${got}/${rows.length})`, x + 10, y + 12, "#ffd98a");
   rows.forEach((r, i) => {
-    const ry = y + 24 + i * rowH;
-    rectS(ctx, s, x + 8, ry, w - 16, rowH - 3, C.woodDark);
+    const cx = x + 8 + Math.floor(i / perCol) * colW;
+    const ry = y + 24 + (i % perCol) * rowH;
+    rectS(ctx, s, cx, ry, colW - 4, rowH - 3, C.woodDark);
     // 도장: 얻었으면 노란 별, 아니면 빈 칸
-    rectS(ctx, s, x + 13, ry + 5, 8, 8, r.done ? "#f2c230" : "#2a1d1f");
-    if (r.done) rectS(ctx, s, x + 15, ry + 7, 4, 4, "#fff0a0");
+    rectS(ctx, s, cx + 5, ry + 5, 8, 8, r.done ? "#f2c230" : "#2a1d1f");
+    if (r.done) rectS(ctx, s, cx + 7, ry + 7, 4, 4, "#fff0a0");
     ctx.font = `bold ${Math.round(6.5 * s)}px ${UI_FONT}`;
-    leftText(ctx, s, r.title, x + 27, ry + 5, r.done ? CREAM : "#8a7a70");
+    leftText(ctx, s, r.title, cx + 19, ry + 5, r.done ? CREAM : "#8a7a70");
     ctx.font = `${Math.round(5.5 * s)}px ${UI_FONT}`;
-    leftText(ctx, s, r.hint, x + 27, ry + 13, r.done ? "#e8d9b8" : "#8a7a70");
+    leftText(ctx, s, r.hint, cx + 19, ry + 13, r.done ? "#e8d9b8" : "#8a7a70");
   });
   ctx.font = `${Math.round(5.5 * s)}px ${UI_FONT}`;
   leftText(ctx, s, "J 또는 Esc로 닫기", x + 10, y + h - 7, "#e8d9b8");
+}
+
+const CONFETTI = ["#e5533d", "#f2c230", "#5aa9d6", "#7bc96f", "#ff9ec4"];
+
+/** 엔딩: 색종이가 흩날리는 가운데 축제 완료 문구. progress는 0–1. */
+export function drawFinale(ctx: Ctx, s: number, progress: number, t: number) {
+  const alpha = Math.min(1, progress * 4) * 0.55;
+  ctx.fillStyle = `rgba(20, 14, 16, ${alpha.toFixed(3)})`;
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  for (let i = 0; i < 60; i++) {
+    const fall = (t / 1000) * (24 + (i % 7) * 5) + i * 37;
+    const px = (i * 53) % VIEW_W + Math.sin(t / 700 + i) * 6;
+    const py = fall % (VIEW_H + 10) - 5;
+    ctx.fillStyle = CONFETTI[i % CONFETTI.length];
+    ctx.fillRect(Math.round(px * s), Math.round(py * s), Math.round(2 * s), Math.round(3 * s));
+  }
+  ctx.globalAlpha = Math.min(1, Math.max(0, (progress - 0.15) * 4));
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `bold ${Math.round(16 * s)}px ${UI_FONT}`;
+  ctx.fillStyle = C.woodDark;
+  ctx.fillText("클로이드밸리 축제 완료", Math.round((VIEW_W / 2) * s), Math.round((VIEW_H / 2 - 6) * s) + Math.round(s));
+  ctx.fillStyle = "#ffd75a";
+  ctx.fillText("클로이드밸리 축제 완료", Math.round((VIEW_W / 2) * s), Math.round((VIEW_H / 2 - 6) * s));
+  ctx.font = `${Math.round(6.5 * s)}px ${UI_FONT}`;
+  ctx.fillStyle = "#fff5dc";
+  ctx.fillText("함께해 줘서 고마워요. 마을의 하루는 계속됩니다", Math.round((VIEW_W / 2) * s), Math.round((VIEW_H / 2 + 14) * s));
+  ctx.globalAlpha = 1;
 }

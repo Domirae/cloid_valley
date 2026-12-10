@@ -64,3 +64,38 @@ export function cleanFestival(raw: unknown): Festival {
   const stage = typeof r.stage === "number" && Number.isInteger(r.stage) && r.stage >= 0 ? Math.min(r.stage, FESTIVAL_DONE) : 0;
   return { stage, seen: r.seen === true && stage >= FESTIVAL_DONE };
 }
+
+/** 축제 장면에서 주민마다 한마디. 없는 주민은 FALLBACK_LINE. */
+export const FESTIVAL_LINES: Record<string, string> = {
+  resident: "마을에 이런 날이 오다니! 클로이드 덕분이에요.",
+  "toast-owner": "축제 빵은 내가 책임질게! 오늘은 공짜로 나눠 줄 거야.",
+  "scarf-owner": "축제엔 스카프지. 다들 목이 따뜻하게 놀다 가요.",
+  "fridge-bot": "삐빅. 분위기 온도 상승. 나는 아직 3도, 정상.",
+  toycrane: "와, 클로이드가 해냈네. 이건 한 번에 잡힌 인형이야!",
+  "auntie-1": "어머, 등불 좀 봐. 이렇게 예쁠 줄이야.",
+  "auntie-2": "털실로 장식도 할 걸 그랬나 봐. 내년엔 내가 맡을게.",
+  "auntie-3": "나는 앞줄에서 볼래. 단골은 자리부터 달라야지.",
+  "auntie-4": "깃발 줄이 반듯하네. 누가 달았는지 칭찬해 줘야겠어.",
+};
+
+const FALLBACK_LINE = "오늘은 정말 좋은 날이야!";
+
+export const festivalLineOf = (npcId: string) => FESTIVAL_LINES[npcId] ?? FALLBACK_LINE;
+
+type Spot = { x: number; y: number };
+
+/**
+ * 축제 장면에서 주민이 서는 자리. 클로이드(광장 한가운데) 둘레의 앞뒤 두 줄이다.
+ * 위쪽 줄은 무대 쪽을 향해 서고, 아래쪽 줄은 클로이드를 둘러싼다.
+ */
+export function gatherSpots(count: number): Spot[] {
+  const top = Math.ceil(count / 2);
+  const spots: Spot[] = [];
+  for (let i = 0; i < count; i++) {
+    const inTop = i < top;
+    const n = inTop ? top : count - top;
+    const k = inTop ? i : i - top;
+    spots.push({ x: Math.round(320 + (k - (n - 1) / 2) * 20), y: inTop ? 190 : 238 });
+  }
+  return spots;
+}
