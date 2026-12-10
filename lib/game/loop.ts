@@ -22,7 +22,29 @@ export const HARVEST_BONUS = 75;
 
 export const INITIAL_STATS: Stats = { day: 1, money: 0, battery: 100, scarf: false, choreDone: false, gardenDone: false, crop: 0 };
 
-export type JobId = "toast-shop" | "resident-home" | "lg-factory" | "scarf-shop" | "toycrane-home" | "garden";
+export type JobId = "toast-shop" | "resident-home" | "lg-factory" | "scarf-shop" | "toycrane-home" | "garden" | "fishing";
+
+/** 연못에서 낚을 수 있는 것. chance는 상대 확률이고, pay는 팔아서 받는 돈이다. 값어치가 겹치지 않아 pay로 무엇을 낚았는지 알 수 있다. */
+export const CATCHES = [
+  { name: "낡은 장화", pay: 5, chance: 15 },
+  { name: "붕어", pay: 30, chance: 45 },
+  { name: "잉어", pay: 55, chance: 28 },
+  { name: "황금 잉어", pay: 150, chance: 12 },
+] as const;
+
+/** rng(0 이상 1 미만)로 낚시 결과를 하나 고른다. */
+export function rollCatch(rng: () => number = Math.random) {
+  const total = CATCHES.reduce((sum, c) => sum + c.chance, 0);
+  let pick = rng() * total;
+  for (const c of CATCHES) {
+    pick -= c.chance;
+    if (pick < 0) return c;
+  }
+  return CATCHES[CATCHES.length - 1];
+}
+
+/** 낚시로 번 돈으로 무엇을 낚았는지 알아낸다. */
+export const catchOfPay = (pay: number) => CATCHES.find((c) => c.pay === pay);
 
 export type Job = { title: string; pay: number; drain: number; oncePerDay: boolean };
 
@@ -34,6 +56,8 @@ export const JOBS: Record<JobId, Job> = {
   "toycrane-home": { title: "AI 프롬프트 미션", pay: 50, drain: 30, oncePerDay: false },
   // 건물이 아니라 마을의 밭 앞에서 한다.
   garden: { title: "밭 돌보기", pay: 25, drain: 15, oncePerDay: true },
+  // 연못 앞에서 한다. 실제 급여는 낚은 것에 따라 달라서 pay는 쓰지 않는다.
+  fishing: { title: "낚시", pay: 0, drain: 10, oncePerDay: false },
 };
 
 /** 하루 한 번만 되는 일이 오늘 끝났는지 담는 칸과, 이미 했을 때의 안내. */
@@ -50,17 +74,18 @@ export function isJobId(id: string): id is JobId {
   return id in JOBS;
 }
 
-export function work(stats: Stats, id: JobId, batteryLevel = 0): Outcome {
+export function work(stats: Stats, id: JobId, batteryLevel = 0, rng: () => number = Math.random): Outcome {
   const job = { ...JOBS[id], drain: drainFor(JOBS[id].drain, batteryLevel) };
   const daily = job.oncePerDay ? DAILY[id] : undefined;
   if (daily && stats[daily.flag]) return { ok: false, message: daily.message };
   if (stats.battery < job.drain) return { ok: false, message: "이슈 발생: 체력 이슈. 집에서 충전하세요" };
   const harvest = id === "garden" && isHarvest(stats);
+  const pay = id === "fishing" ? rollCatch(rng).pay : job.pay;
   return {
     ok: true,
     stats: {
       ...stats,
-      money: stats.money + job.pay + (harvest ? HARVEST_BONUS : 0),
+      money: stats.money + pay + (harvest ? HARVEST_BONUS : 0),
       battery: Math.max(0, stats.battery - job.drain),
       ...(daily ? { [daily.flag]: true } : {}),
       // 돌볼 때마다 한 단계 자라고, 수확하면 다시 씨앗부터 시작한다.

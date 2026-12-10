@@ -1,4 +1,4 @@
-import { GARDEN, NPCS, buildings, doorOf, type Building, type Npc } from "@/lib/game/village";
+import { GARDEN, NPCS, POND, buildings, doorOf, type Building, type Npc } from "@/lib/game/village";
 import type { Vec } from "@/lib/game/movement";
 
 /** 문 앞 판정 범위: 문 중심에서 좌우 이 거리 안, 문 아래로 이 거리 안. */
@@ -55,6 +55,14 @@ const GARDEN_REACH = 18;
 
 export function nearGarden(p: Vec) {
   return p.x >= GARDEN.x - GARDEN_REACH && p.x <= GARDEN.x + GARDEN.w + GARDEN_REACH && p.y >= GARDEN.y - GARDEN_REACH && p.y <= GARDEN.y + GARDEN.h + GARDEN_REACH + 8;
+}
+
+/** 연못 가장자리에서 이 거리 안이면 낚시할 수 있다. 연못 위쪽은 보리 집으로 가는 길이라 더 넉넉하다. */
+const POND_REACH = 8;
+const POND_REACH_TOP = 24;
+
+export function nearPond(p: Vec) {
+  return p.x >= POND.x - POND_REACH && p.x <= POND.x + POND.w + POND_REACH && p.y >= POND.y - POND_REACH_TOP && p.y <= POND.y + POND.h + POND_REACH + 8;
 }
 
 const NPC_REACH_X = 20;

@@ -48,6 +48,6 @@ describe("주민 호감도와 부탁", () => {
   it("저장 데이터의 이상한 값은 걸러 낸다", () => {
     expect(cleanSocial(undefined)).toEqual(NEW_SOCIAL);
     const c = cleanSocial({ affinity: { a: 3, b: -1, c: "x", d: 99 }, favors: { "toast-owner": "done", zzz: "active" }, talked: ["a", "a", 1] });
-    expect(c).toEqual({ affinity: { a: 3, d: 5 }, favors: { "toast-owner": "done" }, talked: ["a"] });
+    expect(c).toEqual({ affinity: { a: 3, d: 5 }, favors: { "toast-owner": "done" }, talked: ["a"], pet: "none" });
   });
 });

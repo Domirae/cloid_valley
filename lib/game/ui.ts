@@ -288,6 +288,22 @@ function drawProp(ctx: Ctx, s: number, job: JobId, t: number, x: number, y: numb
       const dy = Math.floor((t * 24 + i * 7) % 20);
       r(cx - 9 + (i % 2) * 2, 10 + sway + dy, 1, 2, "#8fc7f0");
     }
+  } else if (job === "fishing") {
+    // 물결 위에서 찌가 까딱거리고, 낚싯줄이 휘어진 대에서 늘어진다
+    r(-2, 26, 72, 12, C.outline);
+    r(-1, 27, 70, 10, "#4f9fd6");
+    for (let i = 0; i < 4; i++) {
+      const wx = ((i * 19 + Math.floor(t * 6)) % 64) + 2;
+      r(wx, 30 + (i % 2) * 4, 6, 1, "#a8d8f0");
+    }
+    r(2, 0, 3, 3, C.outline);
+    r(4, 1, 2, 1, C.woodLight);
+    for (let i = 0; i < 24; i++) r(5 + i, 1 + Math.floor(i * 0.5) , 1, 1, C.woodDark);
+    r(34, 12, 1, 14, "rgba(255,255,255,0.8)");
+    const bob = Math.round(Math.sin(t * 5) * 1.5);
+    r(32, 24 + bob, 5, 5, C.outline);
+    r(33, 25 + bob, 3, 2, "#e2574c");
+    r(33, 27 + bob, 3, 1, "#ffffff");
   } else if (job === "toycrane-home") {
     // 모니터에 프롬프트가 한 줄씩 써지고, 답변 말풍선이 깜빡인다
     r(2, 2, 50, 30, C.outline);
@@ -525,17 +541,14 @@ function woodLogo(text: string, size: number, depth: number) {
 export function drawTitle(ctx: Ctx, s: number, sel: number, canContinue: boolean, shops: { name: string; x: number; y: number; w: number }[]) {
   // 로고: 나무 글자
   ctx.imageSmoothingEnabled = false;
-  const main = woodLogo("클로이드밸리", 30, 7);
-  const sub = woodLogo("CLOiD VALLEY", 11, 3);
+  const main = woodLogo("CLOiD VALLEY", 27, 6);
   const k = s / LOGO_RES;
-  ctx.drawImage(main, Math.round((200 - main.width / LOGO_RES / 2) * s), Math.round(14 * s), Math.round(main.width * k), Math.round(main.height * k));
-  ctx.drawImage(sub, Math.round((200 - sub.width / LOGO_RES / 2) * s), Math.round(60 * s), Math.round(sub.width * k), Math.round(sub.height * k));
+  ctx.drawImage(main, Math.round((200 - main.width / LOGO_RES / 2) * s), Math.round(24 * s), Math.round(main.width * k), Math.round(main.height * k));
   const halfW = main.width / LOGO_RES / 2;
-  leaf(ctx, s, 200 - halfW - 4, 18);
-  leaf(ctx, s, 200 - halfW + 4, 13, true);
-  leaf(ctx, s, 200 + halfW - 6, 16, true);
-  leaf(ctx, s, 200 + halfW - 2, 48);
-  leaf(ctx, s, 200 + 34, 58, true);
+  leaf(ctx, s, 200 - halfW - 4, 28);
+  leaf(ctx, s, 200 - halfW + 4, 23, true);
+  leaf(ctx, s, 200 + halfW - 6, 26, true);
+  leaf(ctx, s, 200 + halfW - 2, 58);
 
   ctx.font = `bold ${Math.round(6 * s)}px ${UI_FONT}`;
   for (const shop of shops) {

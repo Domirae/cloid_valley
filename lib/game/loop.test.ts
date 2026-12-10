@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CROP_RIPE, HARVEST_BONUS, INITIAL_STATS, JOBS, SCARF_PRICE, buyScarf, jobTitle, optionsOf, recharge, work, type Stats } from "@/lib/game/loop";
+import { CATCHES, CROP_RIPE, HARVEST_BONUS, catchOfPay, rollCatch, INITIAL_STATS, JOBS, SCARF_PRICE, buyScarf, jobTitle, optionsOf, recharge, work, type Stats } from "@/lib/game/loop";
 import { buildings } from "@/lib/game/village";
 
 const stats = (patch: Partial<Stats> = {}): Stats => ({ ...INITIAL_STATS, ...patch });
@@ -13,6 +13,26 @@ describe("아르바이트 표", () => {
     expect(JOBS["lg-factory"]).toMatchObject({ pay: 60, drain: 40, oncePerDay: false });
     expect(JOBS["scarf-shop"]).toMatchObject({ title: "실 감기", pay: 40, drain: 25, oncePerDay: false });
     expect(JOBS["toycrane-home"]).toMatchObject({ title: "AI 프롬프트 미션", pay: 50, drain: 30, oncePerDay: false });
+  });
+});
+
+describe("낚시", () => {
+  it("난수에 따라 낚은 것의 값어치만큼 받고 배터리가 줄며, 하루에 여러 번 할 수 있다", () => {
+    const first = work(stats(), "fishing", 0, () => 0);
+    expect(first.ok && first.stats).toMatchObject({ money: 5, battery: 90 });
+    const rare = work(stats(), "fishing", 0, () => 0.999);
+    expect(rare.ok && rare.stats.money).toBe(150);
+    expect(first.ok && work(first.stats, "fishing").ok).toBe(true);
+  });
+
+  it("낚은 것은 받은 돈으로 되짚을 수 있고 값어치가 겹치지 않는다", () => {
+    expect(new Set(CATCHES.map((c) => c.pay)).size).toBe(CATCHES.length);
+    expect(catchOfPay(55)?.name).toBe("잉어");
+    expect(rollCatch(() => 0.5).name).toBe("붕어");
+  });
+
+  it("배터리가 모자라면 시작하지 않는다", () => {
+    expect(work(stats({ battery: 5 }), "fishing").ok).toBe(false);
   });
 });
 
