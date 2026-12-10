@@ -1,7 +1,7 @@
 // Procedural pixel art. Everything is drawn with integer fillRects at logical
 // resolution and later scaled up with smoothing disabled.
 
-import type { Building, Rect, Tree } from "@/lib/game/village";
+import type { Building, NpcLook, Rect, Tree } from "@/lib/game/village";
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -675,4 +675,226 @@ export function drawVillager(ctx: Ctx, x: number, y: number) {
     [left + 10, top + 6, 1, 1, "#f2a9a0"],
     [left + 5, top + 11, 4, 5, "#f4ead8"],
   ]);
+}
+
+/** Toast shop owner: cream chef hat, long brown hair, rose dress and a flour-dusted apron. */
+function drawToastOwner(ctx: Ctx, x: number, y: number) {
+  const left = x - 7;
+  const top = y - 26;
+  const o = (px: number, py: number, w: number, h: number, c: string): Part => [left + px, top + py, w, h, c];
+  rect(ctx, left + 2, y - 1, 10, 2, C.shadow);
+  drawParts(
+    ctx,
+    [
+      o(3, 0, 8, 3, "#fff8ec"),
+      o(2, 3, 10, 3, "#8a5a3b"),
+      o(2, 5, 10, 7, "#f2cfa5"),
+      o(1, 5, 2, 9, "#8a5a3b"),
+      o(11, 5, 2, 9, "#8a5a3b"),
+      o(3, 12, 8, 9, "#e88a9a"),
+      o(1, 13, 2, 6, "#f2cfa5"),
+      o(11, 13, 2, 6, "#f2cfa5"),
+      o(4, 21, 2, 3, "#5a4238"),
+      o(8, 21, 2, 3, "#5a4238"),
+    ],
+    [
+      o(4, 1, 6, 1, "#ffffff"),
+      o(5, 8, 1, 1, C.outline),
+      o(8, 8, 1, 1, C.outline),
+      o(6, 10, 2, 1, "#d9667a"),
+      o(3, 9, 1, 1, "#f2a9a0"),
+      o(10, 9, 1, 1, "#f2a9a0"),
+      o(4, 13, 6, 7, "#fff1dc"),
+      o(5, 15, 1, 1, "#e8d2b0"),
+      o(8, 17, 1, 1, "#e8d2b0"),
+    ],
+  );
+}
+
+/** Scarf shop owner: short dark hair, moustache, purple vest and a striped knit scarf. */
+function drawScarfOwner(ctx: Ctx, x: number, y: number) {
+  const left = x - 7;
+  const top = y - 26;
+  const o = (px: number, py: number, w: number, h: number, c: string): Part => [left + px, top + py, w, h, c];
+  rect(ctx, left + 2, y - 1, 10, 2, C.shadow);
+  drawParts(
+    ctx,
+    [
+      o(3, 1, 8, 3, "#3b2a26"),
+      o(3, 3, 8, 8, "#eec39a"),
+      o(2, 11, 10, 3, "#e2574c"),
+      o(3, 14, 8, 7, "#8a63b8"),
+      o(1, 14, 2, 6, "#f4ead8"),
+      o(11, 14, 2, 6, "#f4ead8"),
+      o(4, 21, 3, 3, "#3d3a4a"),
+      o(7, 21, 3, 3, "#3d3a4a"),
+    ],
+    [
+      o(3, 3, 2, 2, "#3b2a26"),
+      o(5, 6, 1, 1, C.outline),
+      o(8, 6, 1, 1, C.outline),
+      o(5, 8, 4, 1, "#3b2a26"),
+      o(4, 11, 1, 3, "#f6f1ea"),
+      o(8, 11, 1, 3, "#f6f1ea"),
+      o(9, 13, 2, 4, "#e2574c"),
+      o(6, 15, 2, 5, "#f4ead8"),
+      o(4, 16, 1, 1, "#ffd75a"),
+    ],
+  );
+}
+
+/** Factory helper robot shaped like a two-door fridge, with a small face screen and wheels. */
+function drawFridgeBot(ctx: Ctx, x: number, y: number) {
+  const left = x - 8;
+  const top = y - 28;
+  const o = (px: number, py: number, w: number, h: number, c: string): Part => [left + px, top + py, w, h, c];
+  rect(ctx, left + 1, y - 1, 14, 2, C.shadow);
+  drawParts(
+    ctx,
+    [
+      o(1, 0, 14, 25, "#e9edf2"),
+      o(2, 25, 4, 3, C.wheel),
+      o(10, 25, 4, 3, C.wheel),
+      o(-1, 12, 2, 6, "#c8cdd6"),
+      o(15, 12, 2, 6, "#c8cdd6"),
+    ],
+    [
+      o(1, 0, 14, 1, "#ffffff"),
+      o(13, 1, 2, 24, "#c8cdd6"),
+      o(1, 10, 14, 1, "#aab1bd"),
+      o(3, 2, 10, 6, C.screen),
+      o(5, 4, 1, 1, C.eye),
+      o(6, 3, 1, 1, C.eye),
+      o(7, 4, 1, 1, C.eye),
+      o(9, 4, 1, 1, C.eye),
+      o(10, 3, 1, 1, C.eye),
+      o(11, 4, 1, 1, C.eye),
+      o(11, 12, 1, 6, "#8d93a3"),
+      o(3, 21, 3, 2, "#a50034"),
+      o(4, 22, 1, 1, "#ffffff"),
+      o(3, 13, 1, 1, C.light),
+    ],
+  );
+}
+
+export function drawNpc(ctx: Ctx, look: NpcLook, x: number, y: number) {
+  if (look === "toast-owner") drawToastOwner(ctx, x, y);
+  else if (look === "scarf-owner") drawScarfOwner(ctx, x, y);
+  else if (look === "fridge-bot") drawFridgeBot(ctx, x, y);
+  else drawVillager(ctx, x, y);
+}
+
+// ---------------------------------------------------------------------------
+// Dialogue portraits (36x36 busts)
+// ---------------------------------------------------------------------------
+
+export const PORTRAIT = 36;
+
+type Paint = (x: number, y: number, w: number, h: number, c: string) => void;
+
+/** Fill with a 1px outline around it. */
+function outlined(r: Paint, x: number, y: number, w: number, h: number, c: string) {
+  r(x - 1, y, w + 2, h, C.outline);
+  r(x, y - 1, w, h + 2, C.outline);
+  r(x, y, w, h, c);
+}
+
+function eyes(r: Paint, y: number, lx: number, rx: number) {
+  for (const x of [lx, rx]) {
+    r(x, y, 2, 3, C.outline);
+    r(x, y, 1, 1, "#ffffff");
+  }
+}
+
+function portraitToastOwner(r: Paint) {
+  r(0, 0, 36, 36, "#ffe3b0");
+  outlined(r, 3, 30, 30, 6, "#e88a9a"); // dress shoulders
+  r(11, 30, 14, 6, "#fff1dc"); // apron bib
+  outlined(r, 6, 10, 24, 20, "#8a5a3b"); // long hair behind
+  outlined(r, 9, 11, 18, 17, "#f2cfa5"); // face
+  r(15, 28, 6, 2, "#e8b98e"); // neck
+  r(9, 11, 18, 3, "#8a5a3b"); // fringe
+  r(12, 14, 3, 1, "#8a5a3b");
+  outlined(r, 8, 2, 20, 8, "#fff8ec"); // chef hat
+  outlined(r, 11, 0, 6, 3, "#fff8ec");
+  outlined(r, 19, 0, 6, 3, "#fff8ec");
+  r(8, 8, 20, 1, "#e6dccb");
+  eyes(r, 18, 13, 21);
+  r(11, 22, 2, 1, "#f2a9a0");
+  r(23, 22, 2, 1, "#f2a9a0");
+  r(16, 24, 4, 1, "#c95c6c");
+  r(17, 25, 2, 1, "#c95c6c");
+}
+
+function portraitScarfOwner(r: Paint) {
+  r(0, 0, 36, 36, "#e3d4f5");
+  outlined(r, 3, 30, 30, 6, "#8a63b8"); // vest
+  r(16, 30, 4, 6, "#f4ead8"); // shirt
+  outlined(r, 9, 7, 18, 20, "#eec39a"); // face
+  outlined(r, 8, 4, 20, 6, "#3b2a26"); // short hair
+  r(8, 10, 2, 5, "#3b2a26");
+  r(26, 10, 2, 5, "#3b2a26");
+  r(12, 15, 4, 1, "#3b2a26"); // brows
+  r(20, 15, 4, 1, "#3b2a26");
+  eyes(r, 17, 13, 21);
+  r(13, 22, 10, 2, "#3b2a26"); // moustache
+  r(16, 24, 4, 1, "#b8735a");
+  outlined(r, 7, 27, 22, 4, "#e2574c"); // knit scarf
+  for (let x = 9; x < 28; x += 4) r(x, 28, 2, 2, "#f6f1ea");
+  outlined(r, 22, 30, 4, 6, "#e2574c");
+}
+
+function portraitFridgeBot(r: Paint) {
+  r(0, 0, 36, 36, "#d4eef5");
+  outlined(r, 6, 3, 24, 34, "#e9edf2");
+  r(6, 3, 24, 1, "#ffffff");
+  r(27, 4, 3, 32, "#c8cdd6");
+  r(6, 24, 24, 1, "#aab1bd");
+  outlined(r, 10, 7, 16, 12, C.screen);
+  r(10, 7, 16, 1, C.screenShine);
+  for (const ex of [12, 20]) {
+    r(ex, 13, 1, 1, C.eye);
+    r(ex + 1, 12, 2, 1, C.eye);
+    r(ex + 3, 13, 1, 1, C.eye);
+  }
+  r(24, 27, 1, 7, "#8d93a3");
+  r(9, 28, 5, 5, "#a50034");
+  r(11, 29, 1, 3, "#ffffff");
+  r(11, 31, 2, 1, "#ffffff");
+  r(9, 21, 1, 1, C.light);
+}
+
+function portraitResident(r: Paint) {
+  r(0, 0, 36, 36, "#d6ecc6");
+  outlined(r, 3, 30, 30, 6, "#6fa8dc");
+  r(12, 31, 12, 5, "#f4ead8");
+  outlined(r, 8, 5, 20, 16, "#6b4a33"); // bob hair
+  outlined(r, 10, 9, 16, 18, "#f2cfa5");
+  r(10, 9, 16, 3, "#6b4a33");
+  r(15, 27, 6, 3, "#e8b98e");
+  eyes(r, 17, 13, 21);
+  r(11, 21, 2, 1, "#f2a9a0");
+  r(23, 21, 2, 1, "#f2a9a0");
+  r(16, 23, 4, 1, "#e0907a");
+}
+
+const PORTRAIT_DRAW: Record<NpcLook, (r: Paint) => void> = {
+  "toast-owner": portraitToastOwner,
+  "scarf-owner": portraitScarfOwner,
+  "fridge-bot": portraitFridgeBot,
+  resident: portraitResident,
+};
+
+const portraitCache = new Map<NpcLook, HTMLCanvasElement>();
+
+export function portraitOf(look: NpcLook) {
+  let canvas = portraitCache.get(look);
+  if (canvas) return canvas;
+  canvas = document.createElement("canvas");
+  canvas.width = PORTRAIT;
+  canvas.height = PORTRAIT;
+  const ctx = canvas.getContext("2d")!;
+  PORTRAIT_DRAW[look]((x, y, w, h, c) => rect(ctx, x, y, w, h, c));
+  portraitCache.set(look, canvas);
+  return canvas;
 }

@@ -1,4 +1,5 @@
-import { C, CLOID_H, CLOID_W, cloidSprite } from "@/lib/game/art";
+import { C, CLOID_H, CLOID_W, PORTRAIT, cloidSprite, portraitOf } from "@/lib/game/art";
+import type { NpcLook } from "@/lib/game/village";
 import { BATTERY_COLORS, batteryTone } from "@/lib/game/interaction";
 import type { JobId } from "@/lib/game/loop";
 
@@ -91,11 +92,19 @@ export function drawBubble(ctx: Ctx, s: number, text: string, headX: number, hea
 }
 
 /** 화면 아래 대화창. 선택지가 있으면 목록을 그리고 선택 중인 줄에 표시한다. */
-export function drawDialog(ctx: Ctx, s: number, title: string, body: string, t: number, options: string[] = [], selected = 0) {
+export function drawDialog(ctx: Ctx, s: number, title: string, body: string, t: number, options: string[] = [], selected = 0, speaker?: NpcLook) {
   const x = 60;
   const h = options.length > 0 ? 34 + options.length * 11 : 52;
   const y = VIEW_H - 8 - h;
   const w = 280;
+  if (speaker) {
+    // 말하는 사람의 얼굴: 대화창 왼쪽 위에 걸친 액자
+    const fx = x + 4;
+    const fy = y - PORTRAIT - 6;
+    board(ctx, s, fx, fy, PORTRAIT + 6, PORTRAIT + 8);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(portraitOf(speaker), Math.round((fx + 3) * s), Math.round((fy + 3) * s), Math.round(PORTRAIT * s), Math.round(PORTRAIT * s));
+  }
   board(ctx, s, x, y, w, h);
   ctx.font = `bold ${Math.round(6.5 * s)}px ${UI_FONT}`;
   leftText(ctx, s, title, x + 8, y + 10, "#ffd98a");
@@ -153,6 +162,21 @@ function drawProp(ctx: Ctx, s: number, job: JobId, t: number, x: number, y: numb
       const sy = ((t * 14 + i * 9) % 20) | 0;
       r(10 + i * 18, 8 - sy, 2, 3, "rgba(255,255,255,0.7)");
     }
+  } else if (job === "scarf-shop") {
+    // 돌아가는 물레에 감기는 빨간 털실
+    const turn = Math.floor(t * 8) % 4;
+    r(4, 6, 26, 26, C.outline);
+    r(6, 8, 22, 22, C.woodLight);
+    r(14, 16, 6, 6, C.woodDark);
+    const spokes: [number, number, number, number][] = [[16, 9, 2, 20], [7, 18, 20, 2], [10, 11, 2, 2], [22, 11, 2, 2]];
+    const [sx, sy, sw, sh] = spokes[turn % 2 === 0 ? 0 : 1];
+    r(sx, sy, sw, sh, C.woodDark);
+    const ball = 8 + Math.min(6, Math.floor(t * 2));
+    r(46 - ball / 2, 30 - ball, ball, ball, C.outline);
+    r(47 - ball / 2, 31 - ball, ball - 2, ball - 2, "#e2574c");
+    r(47 - ball / 2, 31 - ball, ball - 2, 1, "#f08a80");
+    for (let i = 0; i < 8; i++) r(28 + i * 2, 18 + Math.round(Math.sin(t * 9 + i) * 1.5) + i, 2, 1, "#e2574c");
+    r(0, 34, 70, 3, C.woodDark);
   } else if (job === "resident-home") {
     // 바닥을 닦는 걸레와 양동이
     r(0, 34, 70, 3, C.dirt);

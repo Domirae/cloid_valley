@@ -11,7 +11,7 @@ const HORIZON = 150;
 
 /** Shops on the right side of the title scene. Their name boards are drawn by ui.ts at device resolution. */
 export const TITLE_SHOPS: Building[] = [
-  { id: "toast-shop", name: "토스트 가게", style: "toast", x: 250, y: 100, w: 80, h: 72 },
+  { id: "toast-shop", name: "구삭토스트", style: "toast", x: 250, y: 100, w: 80, h: 72 },
   { id: "scarf-shop", name: "스카프 가게", style: "scarf", x: 326, y: 100, w: 96, h: 72 },
 ];
 

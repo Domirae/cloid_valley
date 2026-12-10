@@ -11,6 +11,7 @@ describe("아르바이트 표", () => {
     expect(JOBS["toast-shop"]).toMatchObject({ pay: 30, drain: 20, oncePerDay: false });
     expect(JOBS["resident-home"]).toMatchObject({ pay: 20, drain: 10, oncePerDay: true });
     expect(JOBS["lg-factory"]).toMatchObject({ pay: 60, drain: 40, oncePerDay: false });
+    expect(JOBS["scarf-shop"]).toMatchObject({ title: "실 감기", pay: 40, drain: 25, oncePerDay: false });
   });
 });
 
@@ -86,10 +87,10 @@ describe("optionsOf", () => {
     expect(optionsOf(stats(), building("resident-home")).map((o) => o.id)).toEqual(["work", "exit"]);
     expect(optionsOf(stats(), building("lg-factory")).map((o) => o.id)).toEqual(["work", "exit"]);
     expect(optionsOf(stats(), building("cloid-home")).map((o) => o.id)).toEqual(["recharge", "exit"]);
-    expect(optionsOf(stats(), building("scarf-shop")).map((o) => o.id)).toEqual(["buy", "exit"]);
+    expect(optionsOf(stats(), building("scarf-shop")).map((o) => o.id)).toEqual(["work", "buy", "exit"]);
   });
 
   it("스카프를 산 뒤에는 스카프 가게에 구매 선택지가 없다", () => {
-    expect(optionsOf(stats({ scarf: true }), building("scarf-shop")).map((o) => o.id)).toEqual(["exit"]);
+    expect(optionsOf(stats({ scarf: true }), building("scarf-shop")).map((o) => o.id)).toEqual(["work", "exit"]);
   });
 });

@@ -20,7 +20,7 @@ export const PLAZA = { cx: 320, cy: 208, r: 44 };
 export const buildings: Building[] = [
   { id: "cloid-home", name: "클로이드의 집", style: "dome", x: 48, y: 56, w: 80, h: 56 },
   { id: "resident-home", name: "주민의 집", style: "cottage", x: 48, y: 264, w: 80, h: 64 },
-  { id: "toast-shop", name: "토스트 가게", style: "toast", x: 208, y: 48, w: 80, h: 72 },
+  { id: "toast-shop", name: "구삭토스트", style: "toast", x: 208, y: 48, w: 80, h: 72 },
   { id: "scarf-shop", name: "스카프 가게", style: "scarf", x: 448, y: 256, w: 96, h: 72 },
   { id: "lg-factory", name: "LG 공장", style: "factory", x: 424, y: 32, w: 160, h: 88 },
 ];
@@ -75,16 +75,61 @@ export const fences: Rect[] = [
 /** Vegetable garden inside the fenced patch near the resident home. */
 export const GARDEN: Rect = { x: 156, y: 270, w: 60, h: 52 };
 
-/** The resident stands on the grass beside the resident home's door path; (x, y) is the bottom center. */
-export const NPC = { id: "resident", name: "보리", x: 116, y: 336 };
+export type NpcLook = "resident" | "toast-owner" | "scarf-owner" | "fridge-bot";
 
-export function npcBox(): Rect {
-  return { x: NPC.x - 6, y: NPC.y - 4, w: 12, h: 4 };
+/** A villager standing beside a door path. (x, y) is the bottom center; lines cycle each time CLOiD talks. */
+export type Npc = { id: string; name: string; look: NpcLook; x: number; y: number; lines: string[] };
+
+export const NPCS: Npc[] = [
+  {
+    id: "resident",
+    name: "보리",
+    look: "resident",
+    x: 116,
+    y: 336,
+    lines: ["안녕, 클로이드! 오늘도 마을이 참 평화롭지?", "텃밭 양배추가 제법 컸어. 곧 수확해야겠어.", "집안일 도와줘서 늘 고마워."],
+  },
+  {
+    id: "toast-owner",
+    name: "이순채 사장님",
+    look: "toast-owner",
+    x: 244,
+    y: 134,
+    lines: ["오늘 버터 향 좋지? 새벽부터 반죽했단다.", "빵 굽는 건 타이밍이 전부야. 너라면 잘할 거야.", "바쁠 때 도와주면 품삯은 넉넉히 줄게!"],
+  },
+  {
+    id: "scarf-owner",
+    name: "우진 사장님",
+    look: "scarf-owner",
+    x: 524,
+    y: 342,
+    lines: ["실 감는 일 손이 모자라. 시간 되면 들어와.", "빨간 스카프는 클로이드한테 딱일 거야.", "털실은 천천히, 고르게 감아야 예쁘게 나와."],
+  },
+  {
+    id: "fridge-bot",
+    name: "쿨봇",
+    look: "fridge-bot",
+    x: 540,
+    y: 152,
+    lines: ["삐빅. 반갑다, 클로이드. 내부 온도 3도, 정상.", "공장 일은 힘들다. 배터리를 꼭 확인할 것.", "나도 언젠가 스카프를 두르고 싶다. 삐빅."],
+  },
+];
+
+/** 가게나 집에 들어갔을 때 맞아 주는 주인. 대화창에 이 사람의 얼굴이 나온다. */
+export const HOST_OF: Record<string, NpcLook> = {
+  "resident-home": "resident",
+  "toast-shop": "toast-owner",
+  "scarf-shop": "scarf-owner",
+  "lg-factory": "fridge-bot",
+};
+
+export function npcBox(n: Npc): Rect {
+  return { x: n.x - 6, y: n.y - 4, w: 12, h: 4 };
 }
 
 export const PLAYER_START = { x: 320, y: 214 };
 
-export const solids: Rect[] = [...buildings, ...trees.map(trunkOf), ...fences, npcBox()];
+export const solids: Rect[] = [...buildings, ...trees.map(trunkOf), ...fences, ...NPCS.map(npcBox)];
 
 export function intersects(a: Rect, b: Rect) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;

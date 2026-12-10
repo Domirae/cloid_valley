@@ -11,7 +11,7 @@ export type Stats = {
 
 export const INITIAL_STATS: Stats = { day: 1, money: 0, battery: 100, scarf: false, choreDone: false };
 
-export type JobId = "toast-shop" | "resident-home" | "lg-factory";
+export type JobId = "toast-shop" | "resident-home" | "lg-factory" | "scarf-shop";
 
 export type Job = { title: string; pay: number; drain: number; oncePerDay: boolean };
 
@@ -19,6 +19,7 @@ export const JOBS: Record<JobId, Job> = {
   "toast-shop": { title: "빵 굽기 돕기", pay: 30, drain: 20, oncePerDay: false },
   "resident-home": { title: "집안일", pay: 20, drain: 10, oncePerDay: true },
   "lg-factory": { title: "부품 조립", pay: 60, drain: 40, oncePerDay: false },
+  "scarf-shop": { title: "실 감기", pay: 40, drain: 25, oncePerDay: false },
 };
 
 export const SCARF_PRICE = 150;
@@ -61,8 +62,9 @@ export type Option = { id: OptionId; label: string };
 const EXIT: Option = { id: "exit", label: "나가기" };
 
 export function optionsOf(stats: Stats, b: Building): Option[] {
-  if (isJobId(b.id)) return [{ id: "work", label: `일하기 (${JOBS[b.id].title})` }, EXIT];
-  if (b.id === "cloid-home") return [{ id: "recharge", label: "충전하기" }, EXIT];
-  if (b.id === "scarf-shop" && !stats.scarf) return [{ id: "buy", label: `스카프 사기 (${SCARF_PRICE}원)` }, EXIT];
-  return [EXIT];
+  const options: Option[] = [];
+  if (isJobId(b.id)) options.push({ id: "work", label: `일하기 (${JOBS[b.id].title})` });
+  if (b.id === "cloid-home") options.push({ id: "recharge", label: "충전하기" });
+  if (b.id === "scarf-shop" && !stats.scarf) options.push({ id: "buy", label: `스카프 사기 (${SCARF_PRICE}원)` });
+  return [...options, EXIT];
 }

@@ -18,20 +18,22 @@ import {
   drawPlaza,
   drawSmoke,
   drawTree,
-  drawVillager,
+  drawNpc,
   seeded,
   type Facing,
 } from "@/lib/game/art";
 import { createAudio } from "@/lib/game/audio";
 import { TITLE_SHOPS, buildTitleBackdrop, drawPetals } from "@/lib/game/title-art";
-import { NPC_GREETING, buildingAtDoor, greetingOf, nearNpc } from "@/lib/game/interaction";
+import { buildingAtDoor, greetingOf, lineOf, nearNpc } from "@/lib/game/interaction";
 import { INITIAL_STATS, JOBS, buyScarf, isJobId, optionsOf, recharge, work, type JobId, type Option, type Stats } from "@/lib/game/loop";
 import { directionFromKeys, isMovementKey, step, type Vec } from "@/lib/game/movement";
 import { NEW_GAME, loadSave, writeSave, type SaveData } from "@/lib/game/save";
 import { SETTINGS_ROWS, TITLE_BUTTONS, UI_FONT, drawSettings, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBubble, drawDayTransition, drawDialog, drawHud, drawResult, drawSpeaker, drawWorkScene } from "@/lib/game/ui";
 import {
   GARDEN,
-  NPC,
+  HOST_OF,
+  NPCS,
+  type NpcLook,
   MAP_HEIGHT,
   MAP_WIDTH,
   PLAYER_START,
@@ -115,7 +117,7 @@ type Drawable = { sortY: number; draw: (ctx: CanvasRenderingContext2D) => void }
 const STATIC_OBJECTS: Drawable[] = [
   ...buildings.map((b) => ({ sortY: b.y + b.h, draw: (ctx: CanvasRenderingContext2D) => drawBuilding(ctx, b) })),
   ...trees.map((t) => ({ sortY: t.y + 23, draw: (ctx: CanvasRenderingContext2D) => drawTree(ctx, t) })),
-  { sortY: NPC.y, draw: (ctx: CanvasRenderingContext2D) => drawVillager(ctx, NPC.x, NPC.y) },
+  ...NPCS.map((n) => ({ sortY: n.y, draw: (ctx: CanvasRenderingContext2D) => drawNpc(ctx, n.look, n.x, n.y) })),
   ...fences.map((f) => ({ sortY: f.y + f.h, draw: (ctx: CanvasRenderingContext2D) => drawFence(ctx, f) })),
   ...LAMPS.map((l) => ({ sortY: l.y, draw: (ctx: CanvasRenderingContext2D) => drawLamp(ctx, l.x, l.y) })),
 ];
@@ -140,7 +142,7 @@ type Scene =
   | { kind: "confirm"; sel: number }
   | { kind: "settings"; sel: number }
   | { kind: "walk" }
-  | { kind: "menu"; title: string; body: string; options: Option[]; sel: number; building: Building | null }
+  | { kind: "menu"; title: string; body: string; options: Option[]; sel: number; building: Building | null; speaker?: NpcLook }
   | { kind: "work"; job: JobId; building: Building; elapsed: number; next: Stats }
   | { kind: "result"; job: JobId; building: Building; pay: number; drain: number }
   | { kind: "day"; building: Building; elapsed: number; applied: boolean };
@@ -179,6 +181,8 @@ export function VillageGame() {
     let stats: Stats = INITIAL_STATS;
     let facing: Facing = "down";
     let scene: Scene = { kind: "title", sel: 0 };
+    /** 주민마다 이번 방문에서 말을 건 횟수. 저장하지 않는다. */
+    const talkCount = new Map<string, number>();
 
     const audio = createAudio();
     // 첫 입력 뒤에야 소리를 시작한다. 그 전에는 AudioContext를 만들지 않는다.
@@ -285,7 +289,7 @@ export function VillageGame() {
     document.addEventListener("visibilitychange", onHide);
 
     const openMenu = (building: Building, body = greetingOf(building)) => {
-      scene = { kind: "menu", title: building.name, body, options: optionsOf(stats, building), sel: 0, building };
+      scene = { kind: "menu", title: building.name, body, options: optionsOf(stats, building), sel: 0, building, speaker: HOST_OF[building.id] };
     };
 
     const choose = (menu: Extract<Scene, { kind: "menu" }>) => {
@@ -371,9 +375,14 @@ export function VillageGame() {
           if (building) {
             audio.sfx("open");
             openMenu(building);
-          } else if (nearNpc(player)) {
-            audio.sfx("open");
-            scene = { kind: "menu", title: NPC.name, body: NPC_GREETING, options: [], sel: 0, building: null };
+          } else {
+            const npc = nearNpc(player);
+            if (npc) {
+              const talks = talkCount.get(npc.id) ?? 0;
+              talkCount.set(npc.id, talks + 1);
+              audio.sfx("open");
+              scene = { kind: "menu", title: npc.name, body: lineOf(npc, talks), options: [], sel: 0, building: null, speaker: npc.look };
+            }
           }
         } else if (scene.kind === "menu") {
           if (confirm && scene.options.length > 0) {
@@ -480,7 +489,7 @@ export function VillageGame() {
         const prompt = buildingAtDoor(player) ? "Space 들어가기" : nearNpc(player) ? "Space 말 걸기" : null;
         if (prompt) drawBubble(ctx, scale, prompt, player.x - camX, player.y - 30 - camY);
       } else if (scene.kind === "menu") {
-        drawDialog(ctx, scale, scene.title, scene.body, t, scene.options.map((o) => o.label), scene.sel);
+        drawDialog(ctx, scale, scene.title, scene.body, t, scene.options.map((o) => o.label), scene.sel, scene.speaker);
       } else if (scene.kind === "work") {
         drawWorkScene(ctx, scale, JOBS[scene.job].title, scene.job, scene.elapsed / WORK_SECONDS, scene.elapsed, stats.scarf);
       } else if (scene.kind === "result") {
