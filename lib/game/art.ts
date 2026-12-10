@@ -650,7 +650,59 @@ function drawFactory(ctx: Ctx, b: Building) {
   rect(ctx, x + 7, y + h - 7, 10, 1, C.woodDark);
 }
 
+/** A monitor-style window: dark screen with green code lines. */
+function monitorWindow(ctx: Ctx, x: number, y: number, w: number, h: number) {
+  rect(ctx, x - 1, y - 1, w + 2, h + 2, C.windowFrame);
+  rect(ctx, x, y, w, h, "#16233b");
+  for (let i = 0; i < h - 3; i += 3) rect(ctx, x + 2, y + 2 + i, Math.max(3, w - 6 - ((i / 3) % 2) * 4), 1, i === 0 ? "#7be0ff" : "#6fe39a");
+  rect(ctx, x - 2, y + h + 1, w + 4, 2, C.woodDark);
+}
+
+/** Toycrane's house: navy-roofed study with a claw-machine gantry and a glowing AI sign on the roof. */
+function drawAcademy(ctx: Ctx, b: Building) {
+  pitchedHouse(ctx, b, 32, "#e8eef8", "#c9d3e6", ["#2f4a7a", "#233a63", "#4a6aa0"]);
+  const { x, y, w, h } = b;
+  // claw-machine gantry above the roof
+  rect(ctx, x + 10, y - 9, w - 20, 4, C.outline);
+  rect(ctx, x + 11, y - 8, w - 22, 2, "#c8cdd6");
+  rect(ctx, x + 10, y - 9, 3, 12, C.outline);
+  rect(ctx, x + w - 13, y - 9, 3, 12, C.outline);
+  rect(ctx, x + 11, y - 8, 1, 10, "#c8cdd6");
+  rect(ctx, x + w - 12, y - 8, 1, 10, "#c8cdd6");
+  // cable and yellow claw holding a red capsule
+  const cx = x + 19;
+  rect(ctx, cx, y - 5, 1, 7, C.outline);
+  rect(ctx, cx - 3, y + 2, 7, 3, C.outline);
+  rect(ctx, cx - 2, y + 3, 5, 1, "#ffd75a");
+  rect(ctx, cx - 4, y + 4, 2, 5, C.outline);
+  rect(ctx, cx + 3, y + 4, 2, 5, C.outline);
+  rect(ctx, cx - 3, y + 4, 1, 4, "#ffd75a");
+  rect(ctx, cx + 3, y + 4, 1, 4, "#ffd75a");
+  rect(ctx, cx - 2, y + 8, 5, 5, C.outline);
+  rect(ctx, cx - 1, y + 9, 3, 3, "#e2574c");
+  // glowing AI sign
+  const sx = x + w / 2 - 12;
+  const sy = y + 5;
+  rect(ctx, sx - 1, sy - 1, 26, 15, C.outline);
+  rect(ctx, sx, sy, 24, 13, "#16233b");
+  rect(ctx, sx, sy, 24, 1, "#4a6aa0");
+  const g = "#7be0ff";
+  rect(ctx, sx + 4, sy + 3, 1, 7, g); // A
+  rect(ctx, sx + 8, sy + 3, 1, 7, g);
+  rect(ctx, sx + 5, sy + 2, 3, 1, g);
+  rect(ctx, sx + 5, sy + 6, 3, 1, g);
+  rect(ctx, sx + 12, sy + 2, 5, 1, g); // I
+  rect(ctx, sx + 14, sy + 3, 1, 6, g);
+  rect(ctx, sx + 12, sy + 9, 5, 1, g);
+  rect(ctx, sx + 19, sy + 3, 2, 1, "#ffd75a"); // blinking dot
+  awning(ctx, x + 6, y + 34, w - 12, "#ffd75a", "#2f4a7a");
+  monitorWindow(ctx, x + 11, y + 46, 14, 10);
+  monitorWindow(ctx, x + w - 25, y + 46, 14, 10);
+  doorAt(ctx, x + w / 2, y + h - 1, "#4a6aa0");
+}
+
 const BUILDING_ART: Record<Building["style"], (ctx: Ctx, b: Building) => void> = {
+  academy: drawAcademy,
   dome: drawDome,
   cottage: drawCottage,
   toast: drawToast,
@@ -808,8 +860,47 @@ function drawFridgeBot(ctx: Ctx, x: number, y: number) {
   );
 }
 
+/** Toycrane teacher: yellow beanie, half-lidded smirk, orange hoodie with grey drawstrings. */
+function drawToycrane(ctx: Ctx, x: number, y: number) {
+  const left = x - 7;
+  const top = y - 26;
+  const o = (px: number, py: number, w: number, h: number, c: string): Part => [left + px, top + py, w, h, c];
+  rect(ctx, left + 2, y - 1, 10, 2, C.shadow);
+  drawParts(
+    ctx,
+    [
+      o(3, 0, 8, 3, "#e8c25a"),
+      o(2, 3, 10, 3, "#d1a63f"),
+      o(3, 5, 8, 6, "#f2cfa5"),
+      o(3, 11, 8, 10, "#e8832a"),
+      o(1, 12, 2, 7, "#e8832a"),
+      o(11, 12, 2, 7, "#e8832a"),
+      o(1, 19, 2, 2, "#f2cfa5"),
+      o(11, 19, 2, 2, "#f2cfa5"),
+      o(4, 21, 3, 3, "#3d3a4a"),
+      o(7, 21, 3, 3, "#3d3a4a"),
+    ],
+    [
+      o(4, 1, 6, 1, "#f5dc8a"),
+      o(3, 4, 8, 1, "#b88a2e"),
+      o(4, 7, 2, 1, C.outline),
+      o(8, 7, 2, 1, C.outline),
+      o(4, 8, 2, 1, "#ffffff"),
+      o(8, 8, 2, 1, "#ffffff"),
+      o(5, 8, 1, 1, "#4a3426"),
+      o(9, 8, 1, 1, "#4a3426"),
+      o(6, 10, 3, 1, "#c9806a"),
+      o(9, 9, 1, 1, "#c9806a"),
+      o(6, 11, 1, 5, "#d8dce4"),
+      o(8, 11, 1, 5, "#d8dce4"),
+      o(5, 16, 4, 3, "#d06f1c"),
+    ],
+  );
+}
+
 export function drawNpc(ctx: Ctx, look: NpcLook, x: number, y: number) {
-  if (look === "toast-owner") drawToastOwner(ctx, x, y);
+  if (look === "toycrane") drawToycrane(ctx, x, y);
+  else if (look === "toast-owner") drawToastOwner(ctx, x, y);
   else if (look === "scarf-owner") drawScarfOwner(ctx, x, y);
   else if (look === "fridge-bot") drawFridgeBot(ctx, x, y);
   else drawVillager(ctx, x, y);
@@ -909,7 +1000,33 @@ function portraitResident(r: Paint) {
   r(16, 23, 4, 1, "#e0907a");
 }
 
+function portraitToycrane(r: Paint) {
+  r(0, 0, 36, 36, "#ffe9c2");
+  outlined(r, 3, 30, 30, 6, "#e8832a"); // hoodie
+  r(15, 30, 6, 3, "#c8cdd6"); // inner shirt
+  r(13, 30, 2, 6, "#d8dce4"); // drawstrings
+  r(21, 30, 2, 6, "#d8dce4");
+  outlined(r, 9, 9, 18, 20, "#f2cfa5"); // face
+  r(15, 28, 6, 2, "#e8b98e"); // neck
+  outlined(r, 7, 2, 22, 7, "#e8c25a"); // beanie
+  r(10, 3, 8, 1, "#f5dc8a");
+  outlined(r, 7, 8, 22, 4, "#d1a63f"); // folded brim
+  r(9, 9, 18, 1, "#b88a2e");
+  r(11, 15, 5, 1, "#6b4a33"); // brows
+  r(20, 14, 5, 1, "#6b4a33");
+  for (const ex of [12, 21]) {
+    r(ex, 18, 4, 2, "#ffffff"); // half-lidded eyes
+    r(ex + 1, 18, 2, 2, "#4a3426");
+    r(ex - 1, 17, 6, 1, C.outline);
+  }
+  r(14, 24, 8, 1, "#c9806a"); // smirk
+  r(22, 23, 2, 1, "#c9806a");
+  r(11, 22, 2, 1, "#f2a9a0");
+  r(24, 22, 2, 1, "#f2a9a0");
+}
+
 const PORTRAIT_DRAW: Record<NpcLook, (r: Paint) => void> = {
+  toycrane: portraitToycrane,
   "toast-owner": portraitToastOwner,
   "scarf-owner": portraitScarfOwner,
   "fridge-bot": portraitFridgeBot,

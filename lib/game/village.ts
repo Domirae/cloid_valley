@@ -1,6 +1,6 @@
 export type Rect = { x: number; y: number; w: number; h: number };
 
-export type BuildingStyle = "dome" | "cottage" | "toast" | "scarf" | "factory";
+export type BuildingStyle = "dome" | "cottage" | "toast" | "scarf" | "factory" | "academy";
 
 export type Building = Rect & {
   id: string;
@@ -23,6 +23,7 @@ export const buildings: Building[] = [
   { id: "toast-shop", name: "구삭토스트", style: "toast", x: 208, y: 48, w: 80, h: 72 },
   { id: "scarf-shop", name: "스카프 가게", style: "scarf", x: 448, y: 256, w: 96, h: 72 },
   { id: "lg-factory", name: "LG 공장", style: "factory", x: 424, y: 32, w: 160, h: 88 },
+  { id: "toycrane-home", name: "토이크레인쌤의 집", style: "academy", x: 356, y: 264, w: 80, h: 64 },
 ];
 
 /** Door center at the bottom of a building. The toast shop's door sits right of center, as drawn in art.ts. */
@@ -55,7 +56,7 @@ export const trees: Tree[] = [
   { x: 604, y: 380, kind: "round" },
   { x: 616, y: 150, kind: "blossom" },
   { x: 612, y: 300, kind: "round" },
-  { x: 380, y: 300, kind: "round" },
+  { x: 340, y: 362, kind: "round" },
   { x: 260, y: 312, kind: "blossom" },
   { x: 556, y: 140, kind: "round" },
   { x: 250, y: 140, kind: "round" },
@@ -75,7 +76,7 @@ export const fences: Rect[] = [
 /** Vegetable garden inside the fenced patch near the resident home. */
 export const GARDEN: Rect = { x: 156, y: 270, w: 60, h: 52 };
 
-export type NpcLook = "resident" | "toast-owner" | "scarf-owner" | "fridge-bot";
+export type NpcLook = "resident" | "toast-owner" | "scarf-owner" | "fridge-bot" | "toycrane";
 
 /** A villager standing beside a door path. (x, y) is the bottom center; lines cycle each time CLOiD talks. */
 export type Npc = { id: string; name: string; look: NpcLook; x: number; y: number; lines: string[] };
@@ -113,6 +114,20 @@ export const NPCS: Npc[] = [
     y: 152,
     lines: ["삐빅. 반갑다, 클로이드. 내부 온도 3도, 정상.", "공장 일은 힘들다. 배터리를 꼭 확인할 것.", "나도 언젠가 스카프를 두르고 싶다. 삐빅."],
   },
+  {
+    id: "toycrane",
+    name: "토이크레인쌤",
+    look: "toycrane",
+    x: 428,
+    y: 340,
+    lines: [
+      "어서 와, 클로이드! 직접 만들어 봐야 진짜 내 것이 되는 법이야.",
+      "개발만 11년 했는데도 에러는 매번 새롭더라. 같이 고쳐 보자.",
+      "AI한테 맡기기만 하지 말고, 왜 그렇게 짰는지 꼭 물어봐. 그게 공부야.",
+      "인형 뽑기처럼 한 번에 안 잡혀도 괜찮아. 크레인은 다시 내려가면 되니까.",
+      "내 집에서 AI 프롬프트 미션을 열고 있어. 로봇인 네가 AI를 배우면 제일 빠를걸?",
+    ],
+  },
 ];
 
 /** 가게나 집에 들어갔을 때 맞아 주는 주인. 대화창에 이 사람의 얼굴이 나온다. */
@@ -121,6 +136,7 @@ export const HOST_OF: Record<string, NpcLook> = {
   "toast-shop": "toast-owner",
   "scarf-shop": "scarf-owner",
   "lg-factory": "fridge-bot",
+  "toycrane-home": "toycrane",
 };
 
 export function npcBox(n: Npc): Rect {

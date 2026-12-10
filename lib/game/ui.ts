@@ -192,6 +192,23 @@ function drawProp(ctx: Ctx, s: number, job: JobId, t: number, x: number, y: numb
     for (let i = 0; i < 3; i++) {
       if (Math.floor(t * 5 + i * 2) % 4 === 0) r(mx - 4 + i * 18, 30 - i * 2, 2, 2, "#fff8c0");
     }
+  } else if (job === "toycrane-home") {
+    // 모니터에 프롬프트가 한 줄씩 써지고, 답변 말풍선이 깜빡인다
+    r(2, 2, 50, 30, C.outline);
+    r(4, 4, 46, 24, "#16233b");
+    const lines = Math.min(4, 1 + Math.floor(t * 1.5));
+    for (let i = 0; i < lines; i++) r(8, 8 + i * 5, 14 + ((i * 11) % 22), 2, i === lines - 1 ? "#7be0ff" : "#6fe39a");
+    if (Math.floor(t * 3) % 2 === 0) r(8 + 14 + (((lines - 1) * 11) % 22) + 2, 8 + (lines - 1) * 5, 2, 2, "#ffffff");
+    r(24, 32, 6, 4, C.outline);
+    r(14, 36, 26, 3, C.outline);
+    r(15, 36, 24, 1, "#8d93a3");
+    const bob = Math.round(Math.sin(t * 4) * 1.5);
+    r(56, 6 + bob, 20, 14, C.outline);
+    r(57, 7 + bob, 18, 12, "#fff8ec");
+    r(60, 11 + bob, 3, 3, "#2f4a7a");
+    r(65, 11 + bob, 3, 3, "#2f4a7a");
+    r(70, 11 + bob, 3, 3, "#2f4a7a");
+    r(58, 20 + bob, 4, 3, C.outline);
   } else {
     // 컨베이어 위를 지나가는 부품과 돌아가는 톱니
     r(-2, 30, 70, 8, C.outline);

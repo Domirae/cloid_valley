@@ -12,6 +12,7 @@ describe("아르바이트 표", () => {
     expect(JOBS["resident-home"]).toMatchObject({ pay: 20, drain: 10, oncePerDay: true });
     expect(JOBS["lg-factory"]).toMatchObject({ pay: 60, drain: 40, oncePerDay: false });
     expect(JOBS["scarf-shop"]).toMatchObject({ title: "실 감기", pay: 40, drain: 25, oncePerDay: false });
+    expect(JOBS["toycrane-home"]).toMatchObject({ title: "AI 프롬프트 미션", pay: 50, drain: 30, oncePerDay: false });
   });
 });
 

@@ -19,6 +19,7 @@ const GREETINGS: Record<string, string> = {
   "toast-shop": "어서 와, 클로이드! 갓 구운 토스트 냄새 좋지?",
   "scarf-shop": "어서 와. 오늘은 포근한 색 스카프가 많이 들어왔어.",
   "lg-factory": "클로이드 왔구나. 오늘도 할 일이 쌓여 있다네.",
+  "toycrane-home": "어서 와, 클로이드! 오늘의 AI 미션 준비해 뒀어. 프롬프트부터 같이 써 보자.",
 };
 
 export function greetingOf(b: Building) {

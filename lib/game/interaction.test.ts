@@ -39,8 +39,8 @@ describe("batteryTone", () => {
 });
 
 describe("주민", () => {
-  it("네 주민이 있고 가게 앞 사장님과 공장 로봇이 포함된다", () => {
-    expect(NPCS.map((n) => n.look).sort()).toEqual(["fridge-bot", "resident", "scarf-owner", "toast-owner"]);
+  it("다섯 주민이 있고 가게 앞 사장님, 공장 로봇, 강사 토이크레인이 포함된다", () => {
+    expect(NPCS.map((n) => n.look).sort()).toEqual(["fridge-bot", "resident", "scarf-owner", "toast-owner", "toycrane"]);
   });
 
   it.each(NPCS)("$name 곁에서만 말을 걸 수 있다", (n) => {

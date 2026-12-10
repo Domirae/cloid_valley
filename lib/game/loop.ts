@@ -13,7 +13,7 @@ export type Stats = {
 
 export const INITIAL_STATS: Stats = { day: 1, money: 0, battery: 100, scarf: false, choreDone: false };
 
-export type JobId = "toast-shop" | "resident-home" | "lg-factory" | "scarf-shop";
+export type JobId = "toast-shop" | "resident-home" | "lg-factory" | "scarf-shop" | "toycrane-home";
 
 export type Job = { title: string; pay: number; drain: number; oncePerDay: boolean };
 
@@ -22,6 +22,7 @@ export const JOBS: Record<JobId, Job> = {
   "resident-home": { title: "집안일", pay: 20, drain: 10, oncePerDay: true },
   "lg-factory": { title: "부품 조립", pay: 60, drain: 40, oncePerDay: false },
   "scarf-shop": { title: "실 감기", pay: 40, drain: 25, oncePerDay: false },
+  "toycrane-home": { title: "AI 프롬프트 미션", pay: 50, drain: 30, oncePerDay: false },
 };
 
 export const SCARF_PRICE = 150;
