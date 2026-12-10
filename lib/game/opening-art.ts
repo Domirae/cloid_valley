@@ -8,10 +8,16 @@ import { VIEW_H, VIEW_W, UI_FONT, board, boardText, type ButtonRect } from "@/li
 
 type Ctx = CanvasRenderingContext2D;
 
-/** 사용자가 그린 장면 이미지. 파일이 없으면 대체 화면으로 그린다. */
-export const OPENING_IMAGES = { home: "/opening/opening-home.png", road: "/opening/opening-road.png" } as const;
+/** 사용자가 그린 장면 이미지(16:9). 파일이 없으면 대체 화면으로 그린다. */
+export const OPENING_IMAGES = {
+  lab: "/opening/lab.png",
+  night: "/opening/night.png",
+  journey: "/opening/journey.png",
+  room: "/opening/room.png",
+} as const;
 
-export type OpeningImages = { home: HTMLImageElement | null; road: HTMLImageElement | null };
+export type OpeningImageKey = keyof typeof OPENING_IMAGES;
+export type OpeningImages = Record<OpeningImageKey, HTMLImageElement | null>;
 
 export const SKIP_BUTTON: ButtonRect = { x: VIEW_W - 62, y: 6, w: 56, h: 14 };
 
@@ -21,31 +27,38 @@ const LINE_H = 12;
 const ready = (img: HTMLImageElement | null): img is HTMLImageElement => !!img && img.complete && img.naturalWidth > 0;
 
 /** 이미지가 없을 때: 단색 배경 위에 클로이드만 세워 둔다. */
-function fallback(ctx: Ctx, color: string, facing: "down" | "right") {
+function fallback(ctx: Ctx, color: string) {
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  ctx.fillStyle = "rgba(255,255,255,0.06)";
-  ctx.fillRect(0, TEXT_TOP - 30, VIEW_W, 30);
-  ctx.drawImage(cloidSprite(facing, 0, false), Math.round(VIEW_W / 2 - CLOID_W / 2), TEXT_TOP - 30 - CLOID_H + 4);
+  ctx.drawImage(cloidSprite("down", 0, false), Math.round(VIEW_W / 2 - CLOID_W / 2), TEXT_TOP - CLOID_H - 4);
 }
+
+/** 화면 비율에 맞게 가운데를 잘라 가득 채운다. */
+function cover(ctx: Ctx, img: HTMLImageElement) {
+  const want = VIEW_W / VIEW_H;
+  const sw = Math.min(img.naturalWidth, img.naturalHeight * want);
+  const sh = sw / want;
+  ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, 0, 0, VIEW_W, VIEW_H);
+}
+
+const FALLBACK_COLOR: Record<OpeningImageKey, string> = { lab: "#4a4358", night: "#1c2448", journey: "#3b5a3a", room: "#6b4a2a" };
 
 export function drawOpeningBackdrop(ctx: Ctx, backdrop: OpeningBackdrop, images: OpeningImages, valley: CanvasImageSource) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (backdrop === "black") {
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  } else if (backdrop === "home" || backdrop === "home-dim") {
-    if (ready(images.home)) ctx.drawImage(images.home, 0, 0, VIEW_W, VIEW_H);
-    else fallback(ctx, "#4a3833", "down");
-    if (backdrop === "home-dim") {
-      ctx.fillStyle = "rgba(10,8,20,0.6)";
+  } else if (backdrop === "valley") {
+    ctx.drawImage(valley, 0, 0);
+  } else {
+    const key: OpeningImageKey = backdrop === "lab-dim" ? "lab" : backdrop;
+    const img = images[key];
+    if (ready(img)) cover(ctx, img);
+    else fallback(ctx, FALLBACK_COLOR[key]);
+    if (backdrop === "lab-dim") {
+      ctx.fillStyle = "rgba(10,8,20,0.55)";
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     }
-  } else if (backdrop === "road") {
-    if (ready(images.road)) ctx.drawImage(images.road, 0, 0, VIEW_W, VIEW_H);
-    else fallback(ctx, "#33405e", "right");
-  } else {
-    ctx.drawImage(valley, 0, 0);
   }
 }
 

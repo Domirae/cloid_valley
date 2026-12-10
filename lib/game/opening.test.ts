@@ -28,7 +28,7 @@ function playThrough() {
 
 describe("오프닝", () => {
   it("여섯 장면이 이야기 순서대로 있다", () => {
-    expect(OPENING_SCENES.map((s) => s.backdrop)).toEqual(["black", "home", "home-dim", "road", "valley", "valley"]);
+    expect(OPENING_SCENES.map((s) => s.backdrop)).toEqual(["lab", "lab-dim", "night", "journey", "valley", "room"]);
   });
 
   it("모든 장면을 순서대로 지나 끝난다", () => {

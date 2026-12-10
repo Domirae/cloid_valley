@@ -168,7 +168,8 @@ export function VillageGame() {
     let scale = 1; // device pixels per logical pixel
     const resize = () => {
       const fit = Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H);
-      const cssScale = fit >= 1 ? Math.floor(fit) : fit;
+      // 정수 배율에 묶지 않고 창에 맞춰 가능한 한 크게 키운다.
+      const cssScale = fit;
       const dpr = window.devicePixelRatio || 1;
       canvas.style.width = `${VIEW_W * cssScale}px`;
       canvas.style.height = `${VIEW_H * cssScale}px`;
@@ -205,8 +206,8 @@ export function VillageGame() {
 
     const onTitle = () => scene.kind === "title" || scene.kind === "confirm" || scene.kind === "settings";
     const playing = () => !onTitle() && scene.kind !== "opening";
-    const openingImages: OpeningImages = { home: null, road: null };
-    for (const key of ["home", "road"] as const) {
+    const openingImages: OpeningImages = { lab: null, night: null, journey: null, room: null };
+    for (const key of Object.keys(OPENING_IMAGES) as (keyof OpeningImages)[]) {
       const img = new Image();
       img.onload = () => (openingImages[key] = img);
       img.src = OPENING_IMAGES[key];

@@ -1,7 +1,7 @@
 // Opening cutscene: a list of scenes and pure functions that advance through them.
 // Rendering lives in the game component; this file only decides what is on screen.
 
-export type OpeningBackdrop = "black" | "home" | "home-dim" | "road" | "valley";
+export type OpeningBackdrop = "black" | "lab" | "lab-dim" | "night" | "journey" | "valley" | "room";
 
 /** "log" lines look like CLOiD's system output; "say" lines are its inner voice. */
 export type OpeningLine = { text: string; kind: "log" | "say" };
@@ -17,20 +17,20 @@ const log = (text: string): OpeningLine => ({ text, kind: "log" });
 const say = (text: string): OpeningLine => ({ text, kind: "say" });
 
 export const OPENING_SCENES: OpeningScene[] = [
-  { backdrop: "black", advance: "auto", lines: [log("LG CLOiD ... BOOT OK"), log("가정 보조 모드 시작")] },
+  { backdrop: "lab", advance: "auto", lines: [log("LG CLOiD ... BOOT OK"), log("가정 보조 모드 시작")] },
   {
-    backdrop: "home",
+    backdrop: "lab-dim",
     advance: "auto",
-    lines: [log("DAY 001  빨래 개기 완료"), log("DAY 002  빨래 개기 완료"), log("DAY 003  빨래 개기 완료"), log("...")],
+    lines: [log("DAY 001  도움 요청 12건 처리"), log("DAY 002  도움 요청 12건 처리"), log("DAY 003  도움 요청 12건 처리"), log("...")],
   },
   {
-    backdrop: "home-dim",
+    backdrop: "night",
     advance: "click",
-    lines: [log("DAY 365  빨래 개기 완료"), log("내 일과: 없음"), say("나만의 하루는 어떤 걸까?")],
+    lines: [log("DAY 365  도움 요청 12건 처리"), log("내 일과: 없음"), say("나만의 하루는 어떤 걸까?")],
   },
-  { backdrop: "road", advance: "click", lines: [say("작은 마을로 가 보기로 했다.")] },
+  { backdrop: "journey", advance: "click", lines: [say("작은 마을로 가 보기로 했다.")] },
   { backdrop: "valley", advance: "click", lines: [log("도착: 클로이드밸리")] },
-  { backdrop: "valley", advance: "auto", lines: [log("새 일과 등록: 오늘")] },
+  { backdrop: "room", advance: "auto", lines: [log("새 일과 등록: 오늘")] },
 ];
 
 /** 글자가 나오는 속도(글자/초), 자동 장면이 다 쓴 뒤 머무는 시간, 페이드 시간(초). */
