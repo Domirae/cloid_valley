@@ -1089,7 +1089,7 @@ export function VillageGame() {
   };
 
   return (
-    <div className="flex h-full w-full flex-col">
+    <div className="relative flex h-full w-full flex-col">
       <div className="flex shrink-0 justify-end px-2 py-1">
         <button
           type="button"
@@ -1108,7 +1108,10 @@ export function VillageGame() {
           모바일 모드
         </button>
       </div>
-      <div ref={viewportRef} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+      <div
+        ref={viewportRef}
+        className={`flex min-h-0 flex-1 items-center justify-center overflow-hidden ${mobileMode ? "landscape:ml-[calc(9.75rem+env(safe-area-inset-left))] landscape:mr-[calc(6rem+env(safe-area-inset-right))]" : ""}`}
+      >
         <canvas
           ref={canvasRef}
           role="img"
@@ -1122,19 +1125,19 @@ export function VillageGame() {
         <div
           role="group"
           aria-label="모바일 조작"
-          className="mx-auto flex w-full max-w-lg shrink-0 touch-none select-none [-webkit-touch-callout:none] [-webkit-user-select:none] items-center justify-between gap-4 px-4 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+          className="mx-auto flex w-full max-w-lg shrink-0 touch-none select-none [-webkit-touch-callout:none] [-webkit-user-select:none] items-center justify-between gap-4 px-4 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] landscape:pointer-events-none landscape:absolute landscape:inset-x-0 landscape:inset-y-[3.25rem_0] landscape:max-w-none landscape:pl-[max(0.5rem,env(safe-area-inset-left))] landscape:pr-[max(0.5rem,env(safe-area-inset-right))]"
           onContextMenu={(event) => event.preventDefault()}
           onPointerUp={releaseMobile}
           onPointerCancel={releaseMobile}
           onLostPointerCapture={releaseMobile}
         >
-          <div className="grid grid-cols-3 gap-1">
+          <div className="grid grid-cols-3 gap-1 landscape:pointer-events-auto">
             {MOBILE_DIRECTIONS.map(({ code, label, symbol, position }) => (
               <button
                 key={code}
                 type="button"
                 aria-label={label}
-                className={`${mobileButtonClass} ${position} size-12`}
+                className={`${mobileButtonClass} ${position} size-12 landscape:size-11`}
                 onPointerDown={(event) => pressMobile(event, code)}
               >
                 {symbol}
@@ -1143,7 +1146,7 @@ export function VillageGame() {
           </div>
           <button
             type="button"
-            className={`${mobileButtonClass} min-h-12 px-4 text-sm`}
+            className={`${mobileButtonClass} min-h-12 px-4 text-sm landscape:pointer-events-auto`}
             onPointerDown={(event) => pressMobile(event, "Space")}
             onClick={(event) => {
               if (event.detail === 0) pressMobileRef.current?.("Space");
