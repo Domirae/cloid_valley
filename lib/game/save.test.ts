@@ -17,7 +17,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 const sample: SaveData = {
   v: 2,
   place: "village",
-  stats: { day: 3, money: 90, battery: 60, scarf: true, choreDone: true, gardenDone: true },
+  stats: { day: 3, money: 90, battery: 60, scarf: true, choreDone: true, gardenDone: true, crop: 2 },
   player: { x: 200, y: 300 },
   facing: "left",
   achievements: ["first-charge"],
@@ -92,6 +92,7 @@ describe("parseSave", () => {
     ["날짜가 0", bad({ stats: { ...sample.stats, day: 0 } })],
     ["소지금이 음수", bad({ stats: { ...sample.stats, money: -1 } })],
     ["배터리가 100 초과", bad({ stats: { ...sample.stats, battery: 101 } })],
+    ["작물 단계가 범위 밖", bad({ stats: { ...sample.stats, crop: 4 } })],
     ["스카프가 문자열", bad({ stats: { ...sample.stats, scarf: "yes" } })],
     ["위치가 지도 밖", bad({ player: { x: 99999, y: 10 } })],
     ["위치가 숫자가 아님", bad({ player: { x: "a", y: 10 } })],
@@ -114,6 +115,12 @@ describe("parseSave", () => {
   it("업적이 없는 옛 저장은 빈 업적으로 읽는다", () => {
     const old = { ...sample, achievements: undefined };
     expect(parseSave(JSON.stringify(old))?.achievements).toEqual([]);
+  });
+
+  it("작물 단계가 없는 옛 저장은 씨앗 단계로 읽는다", () => {
+    const rest: Record<string, unknown> = { ...sample.stats };
+    delete rest.crop;
+    expect(parseSave(JSON.stringify({ ...sample, stats: rest }))?.stats.crop).toBe(0);
   });
 
   it("v1 저장은 마을에 있는 것으로 읽는다", () => {

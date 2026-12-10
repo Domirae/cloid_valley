@@ -23,13 +23,13 @@ const GREETINGS: Record<string, string> = {
 };
 
 const AWAY_LINES: Record<string, string> = {
-  "away-sunflower": "똑똑. 대답이 없어요. 외출 중인가 봐요…",
-  "away-lark": "문을 두드려 봤지만 조용해요. 외출 중인가 봐요…",
+  "away-sunflower": "똑똑. 대답이 없다. 외출 중인가 보다…",
+  "away-lark": "문을 두드려 봤지만 조용하다. 외출 중인가 보다…",
 };
 
 /** 외출 중인 집의 문을 두드렸을 때의 말. */
 export function awayLineOf(b: Building) {
-  return AWAY_LINES[b.id] ?? "외출 중인가 봐요…";
+  return AWAY_LINES[b.id] ?? "외출 중인가 보다…";
 }
 
 export function greetingOf(b: Building) {

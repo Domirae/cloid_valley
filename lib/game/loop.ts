@@ -11,9 +11,16 @@ export type Stats = {
   choreDone: boolean;
   /** 보리의 밭 돌보기를 오늘 이미 했는지. 충전하면 초기화된다. */
   gardenDone: boolean;
+  /** 밭 작물이 자란 단계. 0은 씨앗이고, CROP_RIPE면 수확할 때가 된 것이다. */
+  crop: number;
 };
 
-export const INITIAL_STATS: Stats = { day: 1, money: 0, battery: 100, scarf: false, choreDone: false, gardenDone: false };
+/** 밭을 이만큼 돌보면 작물이 다 자라고, 그다음 돌보기는 수확이 된다. */
+export const CROP_RIPE = 3;
+/** 수확하는 날 밭 돌보기 급여에 얹는 보너스. */
+export const HARVEST_BONUS = 75;
+
+export const INITIAL_STATS: Stats = { day: 1, money: 0, battery: 100, scarf: false, choreDone: false, gardenDone: false, crop: 0 };
 
 export type JobId = "toast-shop" | "resident-home" | "lg-factory" | "scarf-shop" | "toycrane-home" | "garden";
 
@@ -48,15 +55,26 @@ export function work(stats: Stats, id: JobId, batteryLevel = 0): Outcome {
   const daily = job.oncePerDay ? DAILY[id] : undefined;
   if (daily && stats[daily.flag]) return { ok: false, message: daily.message };
   if (stats.battery < job.drain) return { ok: false, message: "이슈 발생: 체력 이슈. 집에서 충전하세요" };
+  const harvest = id === "garden" && isHarvest(stats);
   return {
     ok: true,
     stats: {
       ...stats,
-      money: stats.money + job.pay,
+      money: stats.money + job.pay + (harvest ? HARVEST_BONUS : 0),
       battery: Math.max(0, stats.battery - job.drain),
       ...(daily ? { [daily.flag]: true } : {}),
+      // 돌볼 때마다 한 단계 자라고, 수확하면 다시 씨앗부터 시작한다.
+      ...(id === "garden" ? { crop: harvest ? 0 : stats.crop + 1 } : {}),
     },
   };
+}
+
+/** 작물이 다 자라서 이번 밭 일이 수확인지. */
+export const isHarvest = (stats: Stats) => stats.crop >= CROP_RIPE;
+
+/** 화면에 보이는 일 이름. 밭은 다 자랐으면 수확이 된다. */
+export function jobTitle(id: JobId, stats: Stats) {
+  return id === "garden" && isHarvest(stats) ? "수확" : JOBS[id].title;
 }
 
 /** 배터리를 100%로 채우고 다음 날로 넘어간다. 소지금과 산 물건은 그대로다. */

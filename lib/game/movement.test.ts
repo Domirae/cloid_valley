@@ -89,7 +89,7 @@ describe("village", () => {
   test("여덟 장소가 이름을 가진 건물로 마을 안에 있다", () => {
     expect(buildings.map((b) => b.name)).toEqual([
       "클로이드의 집",
-      "주민의 집",
+      "보리의 집",
       "구삭토스트",
       "스카프 가게",
       "LG 공장",

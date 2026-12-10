@@ -96,6 +96,20 @@ function drawSpaceKey(ctx: Ctx, s: number, x: number, y: number) {
   rectS(ctx, s, x + KEYCAP_W - 4, gy, 1, 2, C.woodDark);
 }
 
+/**
+ * "계속" 안내. 글자 뒤에 스페이스 키 아이콘이 붙는다. 어디서든 같은 모양으로 쓴다.
+ * anchor가 center면 x가 가운데, right면 x가 오른쪽 끝이다. cy는 세로 가운데.
+ */
+export function drawContinueHint(ctx: Ctx, s: number, x: number, cy: number, anchor: "center" | "right" = "center") {
+  ctx.font = `bold ${Math.round(6 * s)}px ${UI_FONT}`;
+  const label = "계속";
+  const textW = Math.ceil(ctx.measureText(label).width / s);
+  const w = textW + 3 + KEYCAP_W;
+  const left = anchor === "center" ? x - w / 2 : x - w;
+  drawSpaceKey(ctx, s, Math.round(left), Math.round(cy - 4));
+  boardText(ctx, s, label, left + KEYCAP_W + 3 + textW / 2, cy);
+}
+
 /** 클로이드 위에 뜨는 말풍선. 글 뒤에 스페이스 키 아이콘이 붙는다. (headX, headY)는 클로이드 머리 위 화면 좌표. */
 export function drawBubble(ctx: Ctx, s: number, text: string, headX: number, headY: number) {
   ctx.font = `bold ${Math.round(6 * s)}px ${UI_FONT}`;
@@ -333,7 +347,7 @@ export function drawWorkScene(ctx: Ctx, s: number, title: string, job: JobId, pr
 }
 
 /** 결과 화면: 받은 급여와 줄어든 배터리를 크게 보여 준다. */
-export function drawResult(ctx: Ctx, s: number, title: string, pay: number, drain: number, t: number, scarf: boolean | CloidLook) {
+export function drawResult(ctx: Ctx, s: number, title: string, pay: number, drain: number, scarf: boolean | CloidLook) {
   dim(ctx);
   const { x, y, w, h } = SCENE;
   board(ctx, s, x, y, w, h);
@@ -352,10 +366,7 @@ export function drawResult(ctx: Ctx, s: number, title: string, pay: number, drai
   ctx.fillText(`배터리 −${drain}%`, Math.round((x + 100) * s), Math.round((y + 80) * s) + Math.round(s));
   ctx.fillStyle = "#ff9b86";
   ctx.fillText(`배터리 −${drain}%`, Math.round((x + 100) * s), Math.round((y + 80) * s));
-  if (Math.floor(t / 500) % 2 === 0) {
-    ctx.font = `${Math.round(6 * s)}px ${UI_FONT}`;
-    boardText(ctx, s, "Space 계속", x + w / 2, y + h - 10);
-  }
+  drawContinueHint(ctx, s, x + w / 2, y + h - 10);
 }
 
 /** 날짜가 넘어가는 연출. progress는 0–1이고 가운데 구간에서 화면이 가장 어둡다. */

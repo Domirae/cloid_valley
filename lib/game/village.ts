@@ -21,7 +21,7 @@ export const PLAZA = { cx: 320, cy: 208, r: 44 };
 
 export const buildings: Building[] = [
   { id: "cloid-home", name: "클로이드의 집", style: "dome", x: 48, y: 56, w: 80, h: 56 },
-  { id: "resident-home", name: "주민의 집", style: "cottage", x: 48, y: 264, w: 80, h: 64 },
+  { id: "resident-home", name: "보리의 집", style: "cottage", x: 48, y: 264, w: 80, h: 64 },
   { id: "toast-shop", name: "구삭토스트", style: "toast", x: 208, y: 48, w: 80, h: 72 },
   { id: "scarf-shop", name: "스카프 가게", style: "scarf", x: 448, y: 256, w: 96, h: 72 },
   { id: "lg-factory", name: "LG 공장", style: "factory", x: 424, y: 32, w: 160, h: 88 },
@@ -53,7 +53,7 @@ export const trees: Tree[] = [
   { x: 10, y: 380, kind: "blossom" },
   { x: 60, y: 388, kind: "round" },
   { x: 120, y: 384, kind: "round" },
-  { x: 230, y: 388, kind: "blossom" },
+  { x: 292, y: 386, kind: "blossom" },
   { x: 384, y: 386, kind: "round" },
   { x: 420, y: 390, kind: "round" },
   { x: 560, y: 388, kind: "blossom" },
@@ -92,7 +92,7 @@ export const NPCS: Npc[] = [
     look: "resident",
     x: 116,
     y: 336,
-    lines: ["안녕, 클로이드! 오늘도 마을이 참 평화롭지?", "텃밭 양배추가 제법 컸어. 곧 수확해야겠어.", "집안일 도와줘서 늘 고마워."],
+    lines: ["안녕하세요, 클로이드! 오늘도 마을이 참 평화롭죠?", "텃밭 양배추가 제법 컸어요. 곧 수확해야겠어요.", "집안일 도와줘서 늘 고마워요."],
   },
   {
     id: "toast-owner",
@@ -184,7 +184,8 @@ export function npcBox(n: Npc): Rect {
 }
 
 /** 마을을 꾸미는 소품. 연못, 벤치, 우물은 통과할 수 없고 꽃밭은 바닥에 깔린 장식이다. */
-export const POND: Rect = { x: 196, y: 342, w: 84, h: 36 };
+// 보리 집으로 가는 길(y 340–352) 아래에 둔다. 길을 가로막으면 안 된다.
+export const POND: Rect = { x: 196, y: 362, w: 84, h: 36 };
 export const WELL: Rect = { x: 136, y: 232, w: 16, h: 16 };
 export const BENCHES: Rect[] = [
   { x: 252, y: 170, w: 16, h: 10 },

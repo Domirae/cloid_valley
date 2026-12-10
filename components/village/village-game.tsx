@@ -34,7 +34,7 @@ import { OPENING_SCENES, OPENING_START, pressOpening, stepOpening, type OpeningS
 import { OPENING_IMAGES, SKIP_BUTTON, drawOpeningBackdrop, drawOpeningOverlay, type OpeningImages } from "@/lib/game/opening-art";
 import { TITLE_SHOPS, buildTitleBackdrop, drawPetals } from "@/lib/game/title-art";
 import { awayLineOf, buildingAtDoor, greetingOf, lineOf, nearGarden, nearNpc } from "@/lib/game/interaction";
-import { INITIAL_STATS, JOBS, buyScarf, isJobId, optionsOf, recharge, work, type JobId, type Option, type Stats } from "@/lib/game/loop";
+import { INITIAL_STATS, buyScarf, isHarvest, isJobId, jobTitle, optionsOf, recharge, work, type JobId, type Option, type Stats } from "@/lib/game/loop";
 import { directionFromKeys, isMovementKey, playerBox, step, type Vec } from "@/lib/game/movement";
 import { buildRoom } from "@/lib/game/room-art";
 import { ROOM_H, ROOM_START, ROOM_W, TABLE, nearSpot, onDoorMat } from "@/lib/game/room";
@@ -122,7 +122,7 @@ function buildGround() {
   for (const p of paths) ctx.fillRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2);
   for (const p of paths) drawDirt(ctx, { x: p.x + 1, y: p.y + 1, w: p.w - 2, h: p.h - 2 }, rand);
   drawPlaza(ctx, PLAZA.cx, PLAZA.cy, PLAZA.r);
-  drawGarden(ctx, GARDEN);
+  // 밭은 작물이 자란 단계에 따라 달라서 게임 루프에서 그린다.
   for (const bed of FLOWER_BEDS) drawFlowerBed(ctx, bed);
   drawPond(ctx, POND);
 
@@ -187,8 +187,8 @@ type Scene =
   | { kind: "book" }
   | { kind: "fade"; elapsed: number; to: Place; swapped: boolean }
   | { kind: "menu"; title: string; body: string; options: Option[]; sel: number; building: Building | null; speaker?: NpcLook }
-  | { kind: "work"; job: JobId; building: Building | null; elapsed: number; next: Stats }
-  | { kind: "result"; job: JobId; building: Building | null; pay: number; drain: number }
+  | { kind: "work"; job: JobId; title: string; building: Building | null; elapsed: number; next: Stats }
+  | { kind: "result"; job: JobId; title: string; building: Building | null; pay: number; drain: number }
   | { kind: "day"; building: Building; elapsed: number; applied: boolean };
 
 export function VillageGame() {
@@ -200,6 +200,9 @@ export function VillageGame() {
     if (!canvas || !ctx) return;
 
     const ground = buildGround();
+    const groundCtx = ground.getContext("2d")!;
+    /** 땅 그림에 지금 그려 둔 작물 단계. 달라지면 밭만 다시 그린다. */
+    let shownCrop = -1;
     const titleBackdrop = buildTitleBackdrop();
     const frame = document.createElement("canvas");
     frame.width = VIEW_W;
@@ -396,7 +399,7 @@ export function VillageGame() {
         const r = work(stats, building.id, upgrades.battery);
         if (r.ok) {
           audio.sfx("select");
-          scene = { kind: "work", job: building.id, building, elapsed: 0, next: r.stats };
+          scene = { kind: "work", job: building.id, title: jobTitle(building.id, stats), building, elapsed: 0, next: r.stats };
         } else {
           deny(r.message);
         }
@@ -553,7 +556,7 @@ export function VillageGame() {
               const r = work(stats, "garden", upgrades.battery);
               if (r.ok) {
                 audio.sfx("select");
-                scene = { kind: "work", job: "garden", building: null, elapsed: 0, next: r.stats };
+                scene = { kind: "work", job: "garden", title: jobTitle("garden", stats), building: null, elapsed: 0, next: r.stats };
               } else {
                 audio.sfx("deny");
                 scene = { kind: "menu", title: "보리의 밭", body: r.message, options: [], sel: 0, building: null, speaker: "resident" };
@@ -704,15 +707,17 @@ export function VillageGame() {
             : nearNpc(player)
               ? "말 걸기"
               : nearGarden(player)
-                ? "밭 돌보기"
+                ? isHarvest(stats)
+                  ? "수확하기"
+                  : "밭 돌보기"
                 : null;
         if (prompt) drawBubble(ctx, scale, prompt, player.x + offX, player.y - 30 + offY);
       } else if (scene.kind === "menu") {
         drawDialog(ctx, scale, scene.title, scene.body, t, scene.options.map((o) => o.label), scene.sel, scene.speaker);
       } else if (scene.kind === "work") {
-        drawWorkScene(ctx, scale, JOBS[scene.job].title, scene.job, scene.elapsed / WORK_SECONDS, scene.elapsed, look());
+        drawWorkScene(ctx, scale, scene.title, scene.job, scene.elapsed / WORK_SECONDS, scene.elapsed, look());
       } else if (scene.kind === "result") {
-        drawResult(ctx, scale, JOBS[scene.job].title, scene.pay, scene.drain, t, look());
+        drawResult(ctx, scale, scene.title, scene.pay, scene.drain, look());
       }
       if (scene.kind === "book") {
         drawBook(ctx, scale, ACHIEVEMENTS.map((a) => ({ title: a.title, hint: a.hint, done: achievements.includes(a.id) })));
@@ -728,6 +733,10 @@ export function VillageGame() {
       const dt = Math.min((t - last) / 1000, 0.05);
       last = t;
       shownBattery += (stats.battery - shownBattery) * Math.min(1, dt * 3);
+      if (stats.crop !== shownCrop) {
+        shownCrop = stats.crop;
+        drawGarden(groundCtx, GARDEN, shownCrop);
+      }
       if (toasts.length > 0) {
         if (toasts[0].age === 0) audio.sfx("buy");
         toasts[0].age += dt;
@@ -741,10 +750,13 @@ export function VillageGame() {
         const elapsed = scene.elapsed + dt;
         if (elapsed >= WORK_SECONDS) {
           const drain = stats.battery - scene.next.battery;
+          // 수확 보너스처럼 표의 급여와 다를 수 있어 실제로 늘어난 돈을 보여 준다.
+          const pay = scene.next.money - stats.money;
+          const title = jobTitle(scene.job, stats);
           stats = scene.next;
           persist();
           audio.sfx("pay");
-          scene = { kind: "result", job: scene.job, building: scene.building, pay: JOBS[scene.job].pay, drain };
+          scene = { kind: "result", job: scene.job, title, building: scene.building, pay, drain };
         } else {
           scene = { ...scene, elapsed };
         }
