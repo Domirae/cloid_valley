@@ -81,20 +81,40 @@ export function drawHud(ctx: Ctx, s: number, hud: Hud) {
   boardText(ctx, s, `${Math.round(hud.battery)}%`, bx + bw / 2, by + bh / 2);
 }
 
-/** 클로이드 위에 뜨는 말풍선. (headX, headY)는 클로이드 머리 위 화면 좌표. */
-export function drawBubble(ctx: Ctx, s: number, text: string, headX: number, headY: number) {
-  ctx.font = `bold ${Math.round(6 * s)}px ${UI_FONT}`;
-  const w = Math.ceil(ctx.measureText(text).width / s) + 10;
-  const x = Math.round(Math.min(Math.max(headX - w / 2, 2), VIEW_W - w - 2));
-  const y = Math.round(Math.max(headY - 16, 2));
-  board(ctx, s, x, y, w, 12);
-  boardText(ctx, s, text, x + w / 2, y + 6);
+const KEYCAP_W = 13;
+
+/** 스페이스 키 모양 아이콘. 가끔 눌리는 것처럼 한 칸 내려앉는다. (x, y)는 왼쪽 위. */
+function drawSpaceKey(ctx: Ctx, s: number, x: number, y: number) {
+  const pressed = Math.floor(performance.now() / 500) % 2 === 1;
+  rectS(ctx, s, x, y, KEYCAP_W, 8, C.outline);
+  rectS(ctx, s, x + 1, y + 1, KEYCAP_W - 2, 5, "#c9b88f");
+  rectS(ctx, s, x + 1, y + (pressed ? 2 : 1), KEYCAP_W - 2, pressed ? 4 : 5, "#f4ead8");
+  const gy = y + (pressed ? 3 : 2);
+  // 스페이스 바 기호: ⎵
+  rectS(ctx, s, x + 3, gy, 1, 2, C.woodDark);
+  rectS(ctx, s, x + 3, gy + 1, KEYCAP_W - 6, 1, C.woodDark);
+  rectS(ctx, s, x + KEYCAP_W - 4, gy, 1, 2, C.woodDark);
 }
 
-/** 이미지 포트레이트가 있는 주민. 나머지는 코드로 그린 얼굴을 쓴다. */
+/** 클로이드 위에 뜨는 말풍선. 글 뒤에 스페이스 키 아이콘이 붙는다. (headX, headY)는 클로이드 머리 위 화면 좌표. */
+export function drawBubble(ctx: Ctx, s: number, text: string, headX: number, headY: number) {
+  ctx.font = `bold ${Math.round(6 * s)}px ${UI_FONT}`;
+  const textW = Math.ceil(ctx.measureText(text).width / s);
+  const w = textW + KEYCAP_W + 14;
+  const x = Math.round(Math.min(Math.max(headX - w / 2, 2), VIEW_W - w - 2));
+  const y = Math.round(Math.max(headY - 18, 2));
+  board(ctx, s, x, y, w, 14);
+  boardText(ctx, s, text, x + 5 + textW / 2, y + 7);
+  drawSpaceKey(ctx, s, x + 5 + textW + 4, y + 3);
+}
+
+/** 주민별 포트레이트 이미지. 없거나 불러오기 전에는 코드로 그린 얼굴을 쓴다. */
 const PORTRAIT_IMAGES: Partial<Record<NpcLook, string>> = {
+  resident: "/char/bori.png",
   "toast-owner": "/char/toast.png",
   "scarf-owner": "/char/scarf.png",
+  "fridge-bot": "/char/lg_robot.png",
+  toycrane: "/char/toy.png",
 };
 
 const portraitImages = new Map<NpcLook, HTMLImageElement>();
@@ -231,6 +251,28 @@ function drawProp(ctx: Ctx, s: number, job: JobId, t: number, x: number, y: numb
     r(53, 19, 14, 2, "#a8d2f0");
     for (let i = 0; i < 3; i++) {
       if (Math.floor(t * 5 + i * 2) % 4 === 0) r(mx - 4 + i * 18, 30 - i * 2, 2, 2, "#fff8c0");
+    }
+  } else if (job === "garden") {
+    // 밭고랑에 물뿌리개로 물을 주면 새싹이 올라온다
+    r(-2, 32, 72, 6, C.outline);
+    r(-1, 33, 70, 4, "#7a5238");
+    for (let i = 0; i < 5; i++) {
+      const grow = Math.min(1, (t * 0.6 + i * 0.15) % 1.4);
+      const h = 3 + Math.round(grow * 9);
+      r(6 + i * 14, 33 - h, 2, h, "#4f8a3f");
+      r(3 + i * 14, 33 - h, 4, 3, "#8fd46e");
+      r(8 + i * 14, 34 - h, 3, 2, "#5fae4e");
+    }
+    const sway = Math.round(Math.sin(t * 3) * 3);
+    const cx = 22 + Math.round(Math.sin(t * 1.5) * 16);
+    r(cx, 2 + sway, 18, 12, C.outline);
+    r(cx + 1, 3 + sway, 16, 10, "#8d93a3");
+    r(cx + 1, 3 + sway, 16, 2, "#c8cdd6");
+    r(cx - 8, 5 + sway, 9, 3, C.outline);
+    r(cx - 7, 6 + sway, 7, 1, "#8d93a3");
+    for (let i = 0; i < 3; i++) {
+      const dy = Math.floor((t * 24 + i * 7) % 20);
+      r(cx - 9 + (i % 2) * 2, 10 + sway + dy, 1, 2, "#8fc7f0");
     }
   } else if (job === "toycrane-home") {
     // 모니터에 프롬프트가 한 줄씩 써지고, 답변 말풍선이 깜빡인다

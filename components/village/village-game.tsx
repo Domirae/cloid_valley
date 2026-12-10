@@ -7,6 +7,7 @@ import {
   CLOID_H,
   CLOID_W,
   cloidSprite,
+  drawBench,
   drawBuilding,
   drawDirt,
   drawFence,
@@ -22,6 +23,7 @@ import {
   seeded,
   type Facing,
 } from "@/lib/game/art";
+import { drawButterfly, drawFlowerBed, drawPond, drawWell } from "@/lib/game/decor-art";
 import { ACHIEVEMENTS, newlyUnlocked } from "@/lib/game/achievements";
 import { NEW_SOCIAL, MAX_AFFINITY, talk, type Social } from "@/lib/game/favors";
 import { buyItem, itemById, unowned } from "@/lib/game/shop";
@@ -31,7 +33,7 @@ import { createAudio } from "@/lib/game/audio";
 import { OPENING_SCENES, OPENING_START, pressOpening, stepOpening, type OpeningState } from "@/lib/game/opening";
 import { OPENING_IMAGES, SKIP_BUTTON, drawOpeningBackdrop, drawOpeningOverlay, type OpeningImages } from "@/lib/game/opening-art";
 import { TITLE_SHOPS, buildTitleBackdrop, drawPetals } from "@/lib/game/title-art";
-import { buildingAtDoor, greetingOf, lineOf, nearNpc } from "@/lib/game/interaction";
+import { awayLineOf, buildingAtDoor, greetingOf, lineOf, nearGarden, nearNpc } from "@/lib/game/interaction";
 import { INITIAL_STATS, JOBS, buyScarf, isJobId, optionsOf, recharge, work, type JobId, type Option, type Stats } from "@/lib/game/loop";
 import { directionFromKeys, isMovementKey, playerBox, step, type Vec } from "@/lib/game/movement";
 import { buildRoom } from "@/lib/game/room-art";
@@ -39,7 +41,12 @@ import { ROOM_H, ROOM_START, ROOM_W, TABLE, nearSpot, onDoorMat } from "@/lib/ga
 import { NEW_GAME, clearSave, loadSave, worldOf, writeSave, type Place, type SaveData } from "@/lib/game/save";
 import { SETTINGS_ROWS, TITLE_BUTTONS, UI_FONT, drawSettings, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBook, drawBubble, drawDayTransition, drawDialog, drawFade, drawHud, drawResult, drawSpeaker, drawToast, preloadPortraits, drawWorkScene } from "@/lib/game/ui";
 import {
+  BENCHES,
+  BUTTERFLY_SPOTS,
+  FLOWER_BEDS,
   GARDEN,
+  POND,
+  WELL,
   HOST_OF,
   NPCS,
   type NpcLook,
@@ -75,7 +82,12 @@ const DOOR_PATHS: Rect[] = [
   { x: 80, y: 340, w: 226, h: 12 },
   { x: 488, y: 328, w: 16, h: 24 },
   { x: 334, y: 340, w: 170, h: 12 },
+  { x: 372, y: 156, w: 16, h: 36 },
+  { x: 204, y: 188, w: 16, h: 6 },
 ];
+
+/** 문 앞에서 띄우는 안내. 외출 중인 집은 두드리기만 할 수 있다. */
+const doorPrompt = (b: Building) => (b.away ? "문 두드리기" : "들어가기");
 
 /** Where each building's name board sits, as an offset from its top edge. */
 const LABEL_OFFSET: Record<Building["style"], number> = {
@@ -85,6 +97,8 @@ const LABEL_OFFSET: Record<Building["style"], number> = {
   scarf: 18,
   factory: 12,
   academy: 20,
+  cabin: 16,
+  villa: 14,
 };
 
 const SMOKE_FROM = buildings
@@ -109,8 +123,10 @@ function buildGround() {
   for (const p of paths) drawDirt(ctx, { x: p.x + 1, y: p.y + 1, w: p.w - 2, h: p.h - 2 }, rand);
   drawPlaza(ctx, PLAZA.cx, PLAZA.cy, PLAZA.r);
   drawGarden(ctx, GARDEN);
+  for (const bed of FLOWER_BEDS) drawFlowerBed(ctx, bed);
+  drawPond(ctx, POND);
 
-  const busy: Rect[] = [...paths, GARDEN, ...buildings, { x: PLAZA.cx - PLAZA.r, y: PLAZA.cy - PLAZA.r, w: PLAZA.r * 2, h: PLAZA.r * 2 }];
+  const busy: Rect[] = [...paths, GARDEN, POND, WELL, ...BENCHES, ...FLOWER_BEDS, ...buildings, { x: PLAZA.cx - PLAZA.r, y: PLAZA.cy - PLAZA.r, w: PLAZA.r * 2, h: PLAZA.r * 2 }];
   for (const t of trees) busy.push({ x: t.x, y: t.y, w: 16, h: 24 });
   let placed = 0;
   while (placed < 320) {
@@ -129,8 +145,10 @@ type Drawable = { sortY: number; draw: (ctx: CanvasRenderingContext2D) => void }
 const STATIC_OBJECTS: Drawable[] = [
   ...buildings.map((b) => ({ sortY: b.y + b.h, draw: (ctx: CanvasRenderingContext2D) => drawBuilding(ctx, b) })),
   ...trees.map((t) => ({ sortY: t.y + 23, draw: (ctx: CanvasRenderingContext2D) => drawTree(ctx, t) })),
-  ...NPCS.map((n) => ({ sortY: n.y, draw: (ctx: CanvasRenderingContext2D) => drawNpc(ctx, n.look, n.x, n.y) })),
+  ...NPCS.map((n) => ({ sortY: n.y, draw: (ctx: CanvasRenderingContext2D) => drawNpc(ctx, n.look, n.x, n.y, n.tone) })),
   ...fences.map((f) => ({ sortY: f.y + f.h, draw: (ctx: CanvasRenderingContext2D) => drawFence(ctx, f) })),
+  { sortY: WELL.y + WELL.h, draw: (ctx: CanvasRenderingContext2D) => drawWell(ctx, WELL) },
+  ...BENCHES.map((r) => ({ sortY: r.y + r.h, draw: (ctx: CanvasRenderingContext2D) => drawBench(ctx, r.x, r.y) })),
   ...LAMPS.map((l) => ({ sortY: l.y, draw: (ctx: CanvasRenderingContext2D) => drawLamp(ctx, l.x, l.y) })),
 ];
 
@@ -169,8 +187,8 @@ type Scene =
   | { kind: "book" }
   | { kind: "fade"; elapsed: number; to: Place; swapped: boolean }
   | { kind: "menu"; title: string; body: string; options: Option[]; sel: number; building: Building | null; speaker?: NpcLook }
-  | { kind: "work"; job: JobId; building: Building; elapsed: number; next: Stats }
-  | { kind: "result"; job: JobId; building: Building; pay: number; drain: number }
+  | { kind: "work"; job: JobId; building: Building | null; elapsed: number; next: Stats }
+  | { kind: "result"; job: JobId; building: Building | null; pay: number; drain: number }
   | { kind: "day"; building: Building; elapsed: number; applied: boolean };
 
 export function VillageGame() {
@@ -502,6 +520,11 @@ export function VillageGame() {
             return;
           }
           const building = buildingAtDoor(player);
+          if (building?.away) {
+            audio.sfx("deny");
+            scene = { kind: "menu", title: building.name, body: awayLineOf(building), options: [], sel: 0, building: null };
+            return;
+          }
           if (building?.id === "cloid-home") {
             audio.sfx("open");
             scene = { kind: "fade", elapsed: 0, to: "room", swapped: false };
@@ -525,6 +548,16 @@ export function VillageGame() {
               const hearts = "♥".repeat(social.affinity[npc.id] ?? 0) + "♡".repeat(MAX_AFFINITY - (social.affinity[npc.id] ?? 0));
               const title = r.reward > 0 ? `${npc.name}  ${hearts}  +${r.reward}원` : `${npc.name}  ${hearts}`;
               scene = { kind: "menu", title, body: r.line, options: [], sel: 0, building: null, speaker: npc.look };
+            } else if (nearGarden(player)) {
+              // 건물이 아니라 밭 앞에서 바로 일을 시작한다.
+              const r = work(stats, "garden", upgrades.battery);
+              if (r.ok) {
+                audio.sfx("select");
+                scene = { kind: "work", job: "garden", building: null, elapsed: 0, next: r.stats };
+              } else {
+                audio.sfx("deny");
+                scene = { kind: "menu", title: "보리의 밭", body: r.message, options: [], sel: 0, building: null, speaker: "resident" };
+              }
             }
           }
         } else if (scene.kind === "menu") {
@@ -536,7 +569,8 @@ export function VillageGame() {
           }
         } else if (scene.kind === "result") {
           audio.sfx("select");
-          openMenu(scene.building, "수고했어요! 또 일해 볼까요?");
+          if (scene.building) openMenu(scene.building, "수고했어요! 또 일해 볼까요?");
+          else scene = { kind: "walk" };
         }
         return;
       }
@@ -630,6 +664,7 @@ export function VillageGame() {
         const objects = [...STATIC_OBJECTS, playerObj].sort((a, b) => a.sortY - b.sortY);
         for (const o of objects) o.draw(fctx);
         for (const s of SMOKE_FROM) drawSmoke(fctx, s.x, s.y, t / 1000);
+        BUTTERFLY_SPOTS.forEach((s, i) => drawButterfly(fctx, s.x, s.y, i, t / 1000));
       }
 
       if (!inRoom) {
@@ -661,14 +696,16 @@ export function VillageGame() {
         const prompt = inRoom
           ? spot
             ? spot.id === "dock"
-              ? "Space 충전하기"
-              : "Space 살펴보기"
+              ? "충전하기"
+              : "살펴보기"
             : null
           : buildingAtDoor(player)
-            ? "Space 들어가기"
+            ? doorPrompt(buildingAtDoor(player)!)
             : nearNpc(player)
-              ? "Space 말 걸기"
-              : null;
+              ? "말 걸기"
+              : nearGarden(player)
+                ? "밭 돌보기"
+                : null;
         if (prompt) drawBubble(ctx, scale, prompt, player.x + offX, player.y - 30 + offY);
       } else if (scene.kind === "menu") {
         drawDialog(ctx, scale, scene.title, scene.body, t, scene.options.map((o) => o.label), scene.sel, scene.speaker);

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { BATTERY_COLORS, batteryTone, buildingAtDoor, greetingOf, lineOf, nearNpc } from "@/lib/game/interaction";
+import { BATTERY_COLORS, awayLineOf, nearGarden, batteryTone, buildingAtDoor, greetingOf, lineOf, nearNpc } from "@/lib/game/interaction";
 import { step } from "@/lib/game/movement";
-import { NPCS, buildings, doorOf, intersects, npcBox } from "@/lib/game/village";
+import { BENCHES, GARDEN, NPCS, POND, WELL, buildings, trees, trunkOf, doorOf, intersects, npcBox } from "@/lib/game/village";
 
 describe("buildingAtDoor", () => {
   it.each(buildings)("$name 문 앞에서 그 건물을 찾는다", (b) => {
@@ -20,9 +20,18 @@ describe("buildingAtDoor", () => {
 
 describe("greetingOf", () => {
   it("건물마다 서로 다른 인사말이 있다", () => {
-    const lines = buildings.map(greetingOf);
+    const open = buildings.filter((b) => !b.away);
+    const lines = open.map(greetingOf);
     expect(lines.every((l) => l.length > 0)).toBe(true);
-    expect(new Set(lines).size).toBe(buildings.length);
+    expect(new Set(lines).size).toBe(open.length);
+  });
+
+  it("외출 중인 집은 들어갈 수 없고 서로 다른 안내가 나온다", () => {
+    const away = buildings.filter((b) => b.away);
+    expect(away.length).toBeGreaterThanOrEqual(2);
+    const lines = away.map(awayLineOf);
+    expect(lines.every((l) => l.includes("외출 중"))).toBe(true);
+    expect(new Set(lines).size).toBe(away.length);
   });
 });
 
@@ -39,13 +48,16 @@ describe("batteryTone", () => {
 });
 
 describe("주민", () => {
-  it("다섯 주민이 있고 가게 앞 사장님, 공장 로봇, 강사 토이크레인이 포함된다", () => {
-    expect(NPCS.map((n) => n.look).sort()).toEqual(["fridge-bot", "resident", "scarf-owner", "toast-owner", "toycrane"]);
+  it("다섯 주민과 스카프 가게 앞 아주머니 네 명이 있다", () => {
+    const looks = NPCS.map((n) => n.look);
+    expect(looks.filter((l) => l !== "auntie").sort()).toEqual(["fridge-bot", "resident", "scarf-owner", "toast-owner", "toycrane"]);
+    expect(looks.filter((l) => l === "auntie")).toHaveLength(4);
   });
 
   it.each(NPCS)("$name 곁에서만 말을 걸 수 있다", (n) => {
-    expect(nearNpc({ x: n.x + 10, y: n.y + 8 })?.id).toBe(n.id);
-    expect(nearNpc({ x: n.x + 40, y: n.y })).toBeNull();
+    expect(nearNpc({ x: n.x, y: n.y + 8 })?.id).toBe(n.id);
+    // 멀리 떨어지면 이 주민에게는 말을 걸 수 없다. (가게 앞에서는 다른 주민이 응할 수 있다)
+    expect(nearNpc({ x: n.x + 40, y: n.y })?.id).not.toBe(n.id);
   });
 
   it.each(NPCS)("$name 은(는) 건물 문 앞을 막지 않는다", (n) => {
@@ -67,5 +79,41 @@ describe("주민", () => {
     expect(lineOf(n, 0)).toBe(n.lines[0]);
     expect(lineOf(n, 1)).toBe(n.lines[1]);
     expect(lineOf(n, n.lines.length)).toBe(n.lines[0]);
+  });
+});
+
+describe("마을 소품", () => {
+  const solidsOfDecor = [POND, WELL, ...BENCHES];
+
+  it("연못, 우물, 벤치는 건물과 나무, 주민, 서로를 겹치지 않는다", () => {
+    const others = [...buildings, ...trees.map(trunkOf), ...NPCS.map(npcBox)];
+    for (const d of solidsOfDecor) for (const o of others) expect(intersects(d, o)).toBe(false);
+    for (let i = 0; i < solidsOfDecor.length; i++) {
+      for (let j = i + 1; j < solidsOfDecor.length; j++) expect(intersects(solidsOfDecor[i], solidsOfDecor[j])).toBe(false);
+    }
+  });
+
+  it("연못과 벤치는 건물 문 앞 길을 막지 않는다", () => {
+    for (const b of buildings) {
+      const door = doorOf(b);
+      const approach = { x: door.x - 9, y: door.y, w: 18, h: 30 };
+      for (const d of solidsOfDecor) expect(intersects(d, approach)).toBe(false);
+    }
+  });
+});
+
+describe("밭", () => {
+  it("밭 안과 가장자리에서는 돌볼 수 있고 멀리서는 안 된다", () => {
+    expect(nearGarden({ x: GARDEN.x + 30, y: GARDEN.y + 26 })).toBe(true);
+    expect(nearGarden({ x: GARDEN.x - 10, y: GARDEN.y + 26 })).toBe(true);
+    expect(nearGarden({ x: GARDEN.x + 200, y: GARDEN.y + 26 })).toBe(false);
+    expect(nearGarden({ x: GARDEN.x + 30, y: GARDEN.y - 80 })).toBe(false);
+  });
+
+  it("건물 문 앞에서는 밭 상호작용이 잡히지 않는다", () => {
+    for (const b of buildings) {
+      const door = doorOf(b);
+      expect(nearGarden({ x: door.x, y: door.y + 6 })).toBe(false);
+    }
   });
 });

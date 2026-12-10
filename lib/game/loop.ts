@@ -9,11 +9,13 @@ export type Stats = {
   scarf: boolean;
   /** 주민의 집 집안일을 오늘 이미 했는지. 충전하면 초기화된다. */
   choreDone: boolean;
+  /** 보리의 밭 돌보기를 오늘 이미 했는지. 충전하면 초기화된다. */
+  gardenDone: boolean;
 };
 
-export const INITIAL_STATS: Stats = { day: 1, money: 0, battery: 100, scarf: false, choreDone: false };
+export const INITIAL_STATS: Stats = { day: 1, money: 0, battery: 100, scarf: false, choreDone: false, gardenDone: false };
 
-export type JobId = "toast-shop" | "resident-home" | "lg-factory" | "scarf-shop" | "toycrane-home";
+export type JobId = "toast-shop" | "resident-home" | "lg-factory" | "scarf-shop" | "toycrane-home" | "garden";
 
 export type Job = { title: string; pay: number; drain: number; oncePerDay: boolean };
 
@@ -23,6 +25,14 @@ export const JOBS: Record<JobId, Job> = {
   "lg-factory": { title: "부품 조립", pay: 60, drain: 40, oncePerDay: false },
   "scarf-shop": { title: "실 감기", pay: 40, drain: 25, oncePerDay: false },
   "toycrane-home": { title: "AI 프롬프트 미션", pay: 50, drain: 30, oncePerDay: false },
+  // 건물이 아니라 마을의 밭 앞에서 한다.
+  garden: { title: "밭 돌보기", pay: 25, drain: 15, oncePerDay: true },
+};
+
+/** 하루 한 번만 되는 일이 오늘 끝났는지 담는 칸과, 이미 했을 때의 안내. */
+const DAILY: Partial<Record<JobId, { flag: "choreDone" | "gardenDone"; message: string }>> = {
+  "resident-home": { flag: "choreDone", message: "오늘은 도울 일이 없어요" },
+  garden: { flag: "gardenDone", message: "오늘은 밭 일을 다 끝냈어요" },
 };
 
 export const SCARF_PRICE = 150;
@@ -35,7 +45,8 @@ export function isJobId(id: string): id is JobId {
 
 export function work(stats: Stats, id: JobId, batteryLevel = 0): Outcome {
   const job = { ...JOBS[id], drain: drainFor(JOBS[id].drain, batteryLevel) };
-  if (job.oncePerDay && stats.choreDone) return { ok: false, message: "오늘은 도울 일이 없어요" };
+  const daily = job.oncePerDay ? DAILY[id] : undefined;
+  if (daily && stats[daily.flag]) return { ok: false, message: daily.message };
   if (stats.battery < job.drain) return { ok: false, message: "배터리가 부족해요. 집에서 충전하세요" };
   return {
     ok: true,
@@ -43,14 +54,14 @@ export function work(stats: Stats, id: JobId, batteryLevel = 0): Outcome {
       ...stats,
       money: stats.money + job.pay,
       battery: Math.max(0, stats.battery - job.drain),
-      choreDone: job.oncePerDay ? true : stats.choreDone,
+      ...(daily ? { [daily.flag]: true } : {}),
     },
   };
 }
 
 /** 배터리를 100%로 채우고 다음 날로 넘어간다. 소지금과 산 물건은 그대로다. */
 export function recharge(stats: Stats): Stats {
-  return { ...stats, battery: 100, day: stats.day + 1, choreDone: false };
+  return { ...stats, battery: 100, day: stats.day + 1, choreDone: false, gardenDone: false };
 }
 
 export function buyScarf(stats: Stats): Outcome {

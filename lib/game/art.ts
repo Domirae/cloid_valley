@@ -701,7 +701,35 @@ function drawAcademy(ctx: Ctx, b: Building) {
   doorAt(ctx, x + w / 2, y + h - 1, "#4a6aa0");
 }
 
+/** 초록 지붕의 통나무집: 해바라기 화분이 현관 옆에 있다. */
+function drawCabin(ctx: Ctx, b: Building) {
+  pitchedHouse(ctx, b, 28, "#ead9b8", "#d2bd94", ["#4f7a4f", "#3b5f3b", "#6a9a6a"]);
+  const { x, y, w, h } = b;
+  rect(ctx, x + 4, y + 24, w - 8, 2, C.woodDark);
+  windowAt(ctx, x + 9, y + 32);
+  windowAt(ctx, x + w - 19, y + 32);
+  doorAt(ctx, x + w / 2, y + h - 1, "#7a4a2b");
+  // 해바라기 화분
+  rect(ctx, x + w / 2 + 12, y + h - 12, 5, 5, C.outline);
+  rect(ctx, x + w / 2 + 13, y + h - 11, 3, 3, "#ffd23c");
+  rect(ctx, x + w / 2 + 14, y + h - 10, 1, 1, "#7a4a2b");
+  rect(ctx, x + w / 2 + 14, y + h - 7, 1, 3, "#4f8a3f");
+}
+
+/** 파란 지붕의 작은 집: 창가에 화분이 놓여 있다. */
+function drawVilla(ctx: Ctx, b: Building) {
+  pitchedHouse(ctx, b, 26, "#f4e4d0", "#dcc7aa", ["#4d6f9e", "#3a5578", "#6b8fbf"]);
+  const { x, y, w, h } = b;
+  windowAt(ctx, x + 10, y + 30);
+  windowAt(ctx, x + w - 20, y + 30);
+  doorAt(ctx, x + w / 2, y + h - 1, "#4a6aa0");
+  rect(ctx, x + 9, y + 41, 12, 2, "#ff9ec4");
+  rect(ctx, x + w - 21, y + 41, 12, 2, "#c9a7ff");
+}
+
 const BUILDING_ART: Record<Building["style"], (ctx: Ctx, b: Building) => void> = {
+  cabin: drawCabin,
+  villa: drawVilla,
   academy: drawAcademy,
   dome: drawDome,
   cottage: drawCottage,
@@ -898,8 +926,52 @@ function drawToycrane(ctx: Ctx, x: number, y: number) {
   );
 }
 
-export function drawNpc(ctx: Ctx, look: NpcLook, x: number, y: number) {
-  if (look === "toycrane") drawToycrane(ctx, x, y);
+/** 스카프 가게 앞에 모여 선 아주머니들. tone으로 머리 색과 옷 색을 달리한다. */
+const AUNTIE_TONES = [
+  { hair: "#5a3a2a", hairLight: "#7a5340", top: "#e2574c" },
+  { hair: "#a9abb8", hairLight: "#d4d6df", top: "#6fa8dc" },
+  { hair: "#3b2a26", hairLight: "#5a443d", top: "#8fd46e" },
+  { hair: "#a8603a", hairLight: "#c98458", top: "#c9a7ff" },
+];
+
+function drawAuntie(ctx: Ctx, x: number, y: number, tone: number) {
+  const t = AUNTIE_TONES[tone % AUNTIE_TONES.length];
+  const left = x - 7;
+  const top = y - 26;
+  const o = (px: number, py: number, w: number, h: number, c: string): Part => [left + px, top + py, w, h, c];
+  rect(ctx, left + 2, y - 1, 10, 2, C.shadow);
+  drawParts(
+    ctx,
+    [
+      o(2, 0, 10, 6, t.hair), // 풍성한 파마머리
+      o(3, 3, 8, 8, "#f2cfa5"),
+      o(3, 11, 8, 10, t.top),
+      o(1, 12, 2, 7, t.top),
+      o(11, 12, 2, 7, t.top),
+      o(1, 19, 2, 2, "#f2cfa5"),
+      o(11, 19, 2, 2, "#f2cfa5"),
+      o(4, 21, 3, 3, "#5a4238"),
+      o(7, 21, 3, 3, "#5a4238"),
+    ],
+    [
+      o(3, 1, 3, 1, t.hairLight),
+      o(8, 2, 2, 1, t.hairLight),
+      o(2, 5, 1, 3, t.hair),
+      o(11, 5, 1, 3, t.hair),
+      o(5, 7, 1, 1, C.outline),
+      o(8, 7, 1, 1, C.outline),
+      o(3, 8, 1, 1, "#f2a9a0"),
+      o(10, 8, 1, 1, "#f2a9a0"),
+      o(6, 9, 2, 1, "#d9667a"),
+      o(5, 14, 4, 1, "#ffffff"), // 목에 두른 작은 스카프
+      o(10, 16, 3, 3, "#8a5a3b"), // 손가방
+    ],
+  );
+}
+
+export function drawNpc(ctx: Ctx, look: NpcLook, x: number, y: number, tone = 0) {
+  if (look === "auntie") drawAuntie(ctx, x, y, tone);
+  else if (look === "toycrane") drawToycrane(ctx, x, y);
   else if (look === "toast-owner") drawToastOwner(ctx, x, y);
   else if (look === "scarf-owner") drawScarfOwner(ctx, x, y);
   else if (look === "fridge-bot") drawFridgeBot(ctx, x, y);
@@ -1025,7 +1097,24 @@ function portraitToycrane(r: Paint) {
   r(24, 22, 2, 1, "#f2a9a0");
 }
 
+function portraitAuntie(r: Paint) {
+  r(0, 0, 36, 36, "#f8dfe6");
+  outlined(r, 3, 30, 30, 6, "#e2574c");
+  r(14, 30, 8, 3, "#ffffff"); // 작은 스카프
+  outlined(r, 5, 3, 26, 14, "#5a3a2a"); // 풍성한 파마머리
+  r(8, 5, 6, 1, "#7a5340");
+  r(20, 7, 5, 1, "#7a5340");
+  outlined(r, 9, 9, 18, 19, "#f2cfa5"); // face
+  r(15, 28, 6, 2, "#e8b98e");
+  r(9, 9, 18, 3, "#5a3a2a"); // fringe
+  eyes(r, 17, 13, 21);
+  r(11, 21, 2, 1, "#f2a9a0");
+  r(23, 21, 2, 1, "#f2a9a0");
+  r(15, 23, 6, 1, "#d9667a");
+}
+
 const PORTRAIT_DRAW: Record<NpcLook, (r: Paint) => void> = {
+  auntie: portraitAuntie,
   toycrane: portraitToycrane,
   "toast-owner": portraitToastOwner,
   "scarf-owner": portraitScarfOwner,

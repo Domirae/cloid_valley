@@ -17,7 +17,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 const sample: SaveData = {
   v: 2,
   place: "village",
-  stats: { day: 3, money: 90, battery: 60, scarf: true, choreDone: true },
+  stats: { day: 3, money: 90, battery: 60, scarf: true, choreDone: true, gardenDone: true },
   player: { x: 200, y: 300 },
   facing: "left",
   achievements: ["first-charge"],
