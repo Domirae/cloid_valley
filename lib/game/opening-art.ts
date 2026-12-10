@@ -43,13 +43,11 @@ function cover(ctx: Ctx, img: HTMLImageElement) {
 
 const FALLBACK_COLOR: Record<OpeningImageKey, string> = { lab: "#4a4358", night: "#1c2448", journey: "#3b5a3a", room: "#6b4a2a" };
 
-export function drawOpeningBackdrop(ctx: Ctx, backdrop: OpeningBackdrop, images: OpeningImages, valley: CanvasImageSource) {
+export function drawOpeningBackdrop(ctx: Ctx, backdrop: OpeningBackdrop, images: OpeningImages) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (backdrop === "black") {
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  } else if (backdrop === "valley") {
-    ctx.drawImage(valley, 0, 0);
   } else {
     const key: OpeningImageKey = backdrop === "lab-dim" ? "lab" : backdrop;
     const img = images[key];

@@ -482,7 +482,7 @@ export function VillageGame() {
         return;
       }
       if (scene.kind === "opening") {
-        drawOpeningBackdrop(fctx, OPENING_SCENES[scene.state.index].backdrop, openingImages, titleBackdrop);
+        drawOpeningBackdrop(fctx, OPENING_SCENES[scene.state.index].backdrop, openingImages);
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
         drawOpeningOverlay(ctx, scale, scene.state, t);

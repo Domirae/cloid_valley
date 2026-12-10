@@ -1,7 +1,7 @@
 // Opening cutscene: a list of scenes and pure functions that advance through them.
 // Rendering lives in the game component; this file only decides what is on screen.
 
-export type OpeningBackdrop = "black" | "lab" | "lab-dim" | "night" | "journey" | "valley" | "room";
+export type OpeningBackdrop = "black" | "lab" | "lab-dim" | "night" | "journey" | "room";
 
 /** "log" lines look like CLOiD's system output; "say" lines are its inner voice. */
 export type OpeningLine = { text: string; kind: "log" | "say" };
@@ -29,7 +29,7 @@ export const OPENING_SCENES: OpeningScene[] = [
     lines: [log("DAY 365  도움 요청 12건 처리"), log("내 일과: 없음"), say("나만의 하루는 어떤 걸까?")],
   },
   { backdrop: "journey", advance: "click", lines: [say("작은 마을로 가 보기로 했다.")] },
-  { backdrop: "valley", advance: "click", lines: [log("도착: 클로이드밸리")] },
+  { backdrop: "journey", advance: "click", lines: [log("도착: 클로이드밸리")] },
   { backdrop: "room", advance: "auto", lines: [log("새 일과 등록: 오늘")] },
 ];
 
