@@ -86,7 +86,7 @@ describe("step", () => {
 });
 
 describe("village", () => {
-  test("여섯 장소가 이름을 가진 건물로 마을 안에 있다", () => {
+  test("여덟 장소가 이름을 가진 건물로 마을 안에 있다", () => {
     expect(buildings.map((b) => b.name)).toEqual([
       "클로이드의 집",
       "주민의 집",
@@ -94,6 +94,8 @@ describe("village", () => {
       "스카프 가게",
       "LG 공장",
       "토이크레인쌤의 집",
+      "해바라기 집",
+      "종달새 집",
     ]);
     for (const b of buildings) {
       expect(b.x).toBeGreaterThanOrEqual(0);

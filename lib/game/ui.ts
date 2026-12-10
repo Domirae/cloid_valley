@@ -81,20 +81,40 @@ export function drawHud(ctx: Ctx, s: number, hud: Hud) {
   boardText(ctx, s, `${Math.round(hud.battery)}%`, bx + bw / 2, by + bh / 2);
 }
 
-/** 클로이드 위에 뜨는 말풍선. (headX, headY)는 클로이드 머리 위 화면 좌표. */
-export function drawBubble(ctx: Ctx, s: number, text: string, headX: number, headY: number) {
-  ctx.font = `bold ${Math.round(6 * s)}px ${UI_FONT}`;
-  const w = Math.ceil(ctx.measureText(text).width / s) + 10;
-  const x = Math.round(Math.min(Math.max(headX - w / 2, 2), VIEW_W - w - 2));
-  const y = Math.round(Math.max(headY - 16, 2));
-  board(ctx, s, x, y, w, 12);
-  boardText(ctx, s, text, x + w / 2, y + 6);
+const KEYCAP_W = 13;
+
+/** 스페이스 키 모양 아이콘. 가끔 눌리는 것처럼 한 칸 내려앉는다. (x, y)는 왼쪽 위. */
+function drawSpaceKey(ctx: Ctx, s: number, x: number, y: number) {
+  const pressed = Math.floor(performance.now() / 500) % 2 === 1;
+  rectS(ctx, s, x, y, KEYCAP_W, 8, C.outline);
+  rectS(ctx, s, x + 1, y + 1, KEYCAP_W - 2, 5, "#c9b88f");
+  rectS(ctx, s, x + 1, y + (pressed ? 2 : 1), KEYCAP_W - 2, pressed ? 4 : 5, "#f4ead8");
+  const gy = y + (pressed ? 3 : 2);
+  // 스페이스 바 기호: ⎵
+  rectS(ctx, s, x + 3, gy, 1, 2, C.woodDark);
+  rectS(ctx, s, x + 3, gy + 1, KEYCAP_W - 6, 1, C.woodDark);
+  rectS(ctx, s, x + KEYCAP_W - 4, gy, 1, 2, C.woodDark);
 }
 
-/** 이미지 포트레이트가 있는 주민. 나머지는 코드로 그린 얼굴을 쓴다. */
+/** 클로이드 위에 뜨는 말풍선. 글 뒤에 스페이스 키 아이콘이 붙는다. (headX, headY)는 클로이드 머리 위 화면 좌표. */
+export function drawBubble(ctx: Ctx, s: number, text: string, headX: number, headY: number) {
+  ctx.font = `bold ${Math.round(6 * s)}px ${UI_FONT}`;
+  const textW = Math.ceil(ctx.measureText(text).width / s);
+  const w = textW + KEYCAP_W + 14;
+  const x = Math.round(Math.min(Math.max(headX - w / 2, 2), VIEW_W - w - 2));
+  const y = Math.round(Math.max(headY - 18, 2));
+  board(ctx, s, x, y, w, 14);
+  boardText(ctx, s, text, x + 5 + textW / 2, y + 7);
+  drawSpaceKey(ctx, s, x + 5 + textW + 4, y + 3);
+}
+
+/** 주민별 포트레이트 이미지. 없거나 불러오기 전에는 코드로 그린 얼굴을 쓴다. */
 const PORTRAIT_IMAGES: Partial<Record<NpcLook, string>> = {
+  resident: "/char/bori.png",
   "toast-owner": "/char/toast.png",
   "scarf-owner": "/char/scarf.png",
+  "fridge-bot": "/char/lg_robot.png",
+  toycrane: "/char/toy.png",
 };
 
 const portraitImages = new Map<NpcLook, HTMLImageElement>();
@@ -109,37 +129,47 @@ export function preloadPortraits() {
   }
 }
 
-/** 대화창 왼쪽 액자의 가로 상한. 높이는 늘 대화창과 같다. */
-const FRAME_MAX_W = 66;
+/** 이미지 포트레이트가 대화창 뒤에서 솟아 보이는 크기와, 대화창에 가려지는 아랫부분. */
+const PORTRAIT_SIZE = 96;
+const PORTRAIT_HIDDEN = 22;
 
-/** 화면 아래 대화창. 선택지가 있으면 목록을 그리고 선택 중인 줄에 표시한다. 말하는 사람이 있으면 얼굴이 왼쪽에 놓인다. */
+/** 화면 아래 대화창. 선택지가 있으면 목록을 그리고 선택 중인 줄에 표시한다. 말하는 사람이 있으면 대화창 뒤로 얼굴이 솟고 이름은 이름표로 걸린다. */
 export function drawDialog(ctx: Ctx, s: number, title: string, body: string, t: number, options: string[] = [], selected = 0, speaker?: NpcLook) {
-  const h = options.length > 0 ? 34 + options.length * 11 : 52;
+  // 이름표가 있으면 제목 줄이 필요 없어 그만큼 낮다.
+  const head = speaker ? 0 : 8;
+  const h = options.length > 0 ? 26 + head + options.length * 11 : 44 + head;
   const y = VIEW_H - 8 - h;
-  // 액자는 대화창과 같은 높이로 맞추고, 정사각형에 가깝게 가로를 정한다.
-  const frameW = Math.min(h, FRAME_MAX_W);
-  const x = speaker ? 6 + frameW + 4 : 60;
-  const w = speaker ? VIEW_W - 6 - x : 280;
+  const x = speaker ? 6 : 60;
+  const w = speaker ? VIEW_W - 12 : 280;
   if (speaker) {
-    board(ctx, s, 6, y, frameW, h);
-    const inner = Math.min(frameW, h) - 6;
-    const ix = 6 + (frameW - inner) / 2;
-    const iy = y + (h - inner) / 2;
     const img = portraitImages.get(speaker);
     if (img?.complete && img.naturalWidth > 0) {
+      // 대화창보다 먼저 그려서 아랫부분이 대화창에 가려진다.
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(img, Math.round(ix * s), Math.round(iy * s), Math.round(inner * s), Math.round(inner * s));
+      ctx.drawImage(img, Math.round(12 * s), Math.round((y + PORTRAIT_HIDDEN - PORTRAIT_SIZE) * s), Math.round(PORTRAIT_SIZE * s), Math.round(PORTRAIT_SIZE * s));
     } else {
+      // 이미지가 없는 주민은 코드로 그린 얼굴을 액자에 담아 대화창 위에 올린다.
+      const size = 54;
+      const fy = y - size - 10;
+      board(ctx, s, 12, fy, size + 6, size + 8);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(portraitOf(speaker), Math.round(ix * s), Math.round(iy * s), Math.round(inner * s), Math.round(inner * s));
+      ctx.drawImage(portraitOf(speaker), Math.round(15 * s), Math.round((fy + 3) * s), Math.round(size * s), Math.round(size * s));
     }
   }
   board(ctx, s, x, y, w, h);
-  ctx.font = `bold ${Math.round(6.5 * s)}px ${UI_FONT}`;
-  leftText(ctx, s, title, x + 8, y + 10, "#ffd98a");
+  if (speaker) {
+    ctx.font = `bold ${Math.round(6.5 * s)}px ${UI_FONT}`;
+    const tagW = Math.ceil(ctx.measureText(title).width / s) + 14;
+    const tagX = 12 + PORTRAIT_SIZE - 20;
+    board(ctx, s, tagX, y - 7, tagW, 13);
+    leftText(ctx, s, title, tagX + 7, y - 0.5, "#ffd98a");
+  } else {
+    ctx.font = `bold ${Math.round(6.5 * s)}px ${UI_FONT}`;
+    leftText(ctx, s, title, x + 8, y + 10, "#ffd98a");
+  }
   ctx.font = `${Math.round(6.5 * s)}px ${UI_FONT}`;
-  leftText(ctx, s, body, x + 8, y + 22, CREAM);
+  leftText(ctx, s, body, x + 8, y + 14 + head, CREAM);
   if (options.length === 0) {
     // 닫기 안내 삼각형(깜빡임)
     if (Math.floor(t / 500) % 2 === 0) {
@@ -148,7 +178,7 @@ export function drawDialog(ctx: Ctx, s: number, title: string, body: string, t: 
     return;
   }
   options.forEach((label, i) => {
-    const cy = y + 35 + i * 11;
+    const cy = y + 27 + head + i * 11;
     const on = i === selected;
     if (on) {
       rectS(ctx, s, x + 8, cy - 5, w - 16, 10, C.woodDark);
@@ -221,6 +251,28 @@ function drawProp(ctx: Ctx, s: number, job: JobId, t: number, x: number, y: numb
     r(53, 19, 14, 2, "#a8d2f0");
     for (let i = 0; i < 3; i++) {
       if (Math.floor(t * 5 + i * 2) % 4 === 0) r(mx - 4 + i * 18, 30 - i * 2, 2, 2, "#fff8c0");
+    }
+  } else if (job === "garden") {
+    // 밭고랑에 물뿌리개로 물을 주면 새싹이 올라온다
+    r(-2, 32, 72, 6, C.outline);
+    r(-1, 33, 70, 4, "#7a5238");
+    for (let i = 0; i < 5; i++) {
+      const grow = Math.min(1, (t * 0.6 + i * 0.15) % 1.4);
+      const h = 3 + Math.round(grow * 9);
+      r(6 + i * 14, 33 - h, 2, h, "#4f8a3f");
+      r(3 + i * 14, 33 - h, 4, 3, "#8fd46e");
+      r(8 + i * 14, 34 - h, 3, 2, "#5fae4e");
+    }
+    const sway = Math.round(Math.sin(t * 3) * 3);
+    const cx = 22 + Math.round(Math.sin(t * 1.5) * 16);
+    r(cx, 2 + sway, 18, 12, C.outline);
+    r(cx + 1, 3 + sway, 16, 10, "#8d93a3");
+    r(cx + 1, 3 + sway, 16, 2, "#c8cdd6");
+    r(cx - 8, 5 + sway, 9, 3, C.outline);
+    r(cx - 7, 6 + sway, 7, 1, "#8d93a3");
+    for (let i = 0; i < 3; i++) {
+      const dy = Math.floor((t * 24 + i * 7) % 20);
+      r(cx - 9 + (i % 2) * 2, 10 + sway + dy, 1, 2, "#8fc7f0");
     }
   } else if (job === "toycrane-home") {
     // 모니터에 프롬프트가 한 줄씩 써지고, 답변 말풍선이 깜빡인다

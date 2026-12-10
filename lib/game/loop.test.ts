@@ -42,6 +42,16 @@ describe("work", () => {
     expect(work(recharge(first.stats), "resident-home").ok).toBe(true);
   });
 
+  it("밭 돌보기는 25원, 배터리 15%이고 하루에 한 번만 된다", () => {
+    const first = work(stats(), "garden");
+    expect(first.ok && [first.stats.money, first.stats.battery, first.stats.gardenDone]).toEqual([25, 85, true]);
+    if (!first.ok) return;
+    expect(work(first.stats, "garden")).toEqual({ ok: false, message: "오늘 밭 업무는 마감. 작물도 퇴근했다" });
+    // 집안일과는 따로 센다.
+    expect(work(first.stats, "resident-home").ok).toBe(true);
+    expect(work(recharge(first.stats), "garden").ok).toBe(true);
+  });
+
   it("토스트 가게와 LG 공장은 횟수 제한이 없다", () => {
     let s = stats();
     for (let i = 0; i < 5; i++) {
@@ -56,8 +66,8 @@ describe("work", () => {
 
 describe("recharge", () => {
   it("배터리 100%, 날짜 +1, 소지금과 스카프는 그대로", () => {
-    const s = recharge(stats({ day: 1, money: 90, battery: 10, scarf: true, choreDone: true }));
-    expect(s).toEqual({ day: 2, money: 90, battery: 100, scarf: true, choreDone: false });
+    const s = recharge(stats({ day: 1, money: 90, battery: 10, scarf: true, choreDone: true, gardenDone: true }));
+    expect(s).toEqual({ day: 2, money: 90, battery: 100, scarf: true, choreDone: false, gardenDone: false });
   });
 });
 

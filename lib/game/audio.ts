@@ -73,11 +73,13 @@ export type GameAudio = {
 const MUSIC_OFF_KEY = "cloidvalley.musicOff";
 const SFX_OFF_KEY = "cloidvalley.sfxOff";
 
-function readFlag(key: string) {
+/** 저장된 값이 없으면 fallback을 돌려준다. */
+function readFlag(key: string, fallback = false) {
   try {
-    return window.localStorage.getItem(key) === "1";
+    const raw = window.localStorage.getItem(key);
+    return raw === null ? fallback : raw === "1";
   } catch {
-    return false;
+    return fallback;
   }
 }
 
@@ -95,7 +97,8 @@ export function createAudio(): GameAudio {
   let timer: ReturnType<typeof setInterval> | null = null;
   let nextTime = 0;
   let step = 0;
-  let muted = readFlag(MUTE_KEY);
+  // 처음 방문한 사람에게는 소리 없이 시작한다. M 키나 스피커 버튼으로 켠 뒤에는 그 선택을 기억한다.
+  let muted = readFlag(MUTE_KEY, true);
   let musicOn = !readFlag(MUSIC_OFF_KEY);
   let sfxOn = !readFlag(SFX_OFF_KEY);
   let hidden = false;
