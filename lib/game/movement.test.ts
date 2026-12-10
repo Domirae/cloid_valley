@@ -7,6 +7,7 @@ import {
   PLAYER_START,
   buildings,
   overlapsSolid,
+  overlapsWorld,
   trees,
 } from "@/lib/game/village";
 
@@ -103,5 +104,30 @@ describe("village", () => {
 
   test("클로이드는 장애물과 겹치지 않는 곳에서 시작한다", () => {
     expect(overlapsSolid(playerBox(PLAYER_START))).toBe(false);
+  });
+});
+
+describe("방", () => {
+  test("가구와 벽은 지나갈 수 없고 문 매트까지는 걸어갈 수 있다", async () => {
+    const { ROOM_WORLD, ROOM_START, ROOM_DOOR_MAT, onDoorMat, BED } = await import("@/lib/game/room");
+    let p = { ...ROOM_START };
+    for (let i = 0; i < 80; i++) p = step(p, { dx: 0, dy: -1 }, 0.05, ROOM_WORLD);
+    expect(p.y).toBeGreaterThanOrEqual(50);
+    p = { x: 30, y: 100 };
+    for (let i = 0; i < 80; i++) p = step(p, { dx: 0, dy: -1 }, 0.05, ROOM_WORLD);
+    expect(p.y).toBeGreaterThanOrEqual(BED.y + BED.h + 4);
+    p = { ...ROOM_START };
+    expect(onDoorMat(playerBox(p))).toBe(false);
+    for (let i = 0; i < 40; i++) p = step(p, { dx: 0, dy: 1 }, 0.05, ROOM_WORLD);
+    expect(onDoorMat(playerBox(p))).toBe(true);
+    expect(ROOM_DOOR_MAT.y + ROOM_DOOR_MAT.h).toBeLessThanOrEqual(ROOM_WORLD.height);
+  });
+
+  test("방 안 시작 자리에서 모든 살필 곳으로 갈 수 있다", async () => {
+    const { ROOM_SPOTS, ROOM_WORLD, nearSpot } = await import("@/lib/game/room");
+    for (const s of ROOM_SPOTS) {
+      expect(nearSpot({ x: s.x, y: s.y })?.id).toBe(s.id);
+      expect(overlapsWorld(ROOM_WORLD, playerBox({ x: s.x, y: s.y }))).toBe(false);
+    }
   });
 });

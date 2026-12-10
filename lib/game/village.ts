@@ -138,3 +138,12 @@ export function intersects(a: Rect, b: Rect) {
 export function overlapsSolid(box: Rect) {
   return solids.some((s) => intersects(box, s));
 }
+
+/** 걸어 다닐 수 있는 장소 하나: 크기와 장애물. 이동과 충돌은 월드를 받아 계산한다. */
+export type World = { width: number; height: number; solids: readonly Rect[] };
+
+export const VILLAGE_WORLD: World = { width: MAP_WIDTH, height: MAP_HEIGHT, solids };
+
+export function overlapsWorld(world: World, box: Rect) {
+  return world.solids.some((s) => intersects(box, s));
+}

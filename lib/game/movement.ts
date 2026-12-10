@@ -1,4 +1,4 @@
-import { MAP_HEIGHT, MAP_WIDTH, overlapsSolid, type Rect } from "@/lib/game/village";
+import { VILLAGE_WORLD, overlapsWorld, type Rect, type World } from "@/lib/game/village";
 
 export type Vec = { x: number; y: number };
 export type Input = { dx: number; dy: number };
@@ -44,25 +44,25 @@ export function playerBox(p: Vec): Rect {
 const SPRITE_TOP = 27;
 const SPRITE_HALF_WIDTH = 9;
 
-function blocked(p: Vec) {
+function blocked(p: Vec, world: World) {
   return (
     p.x - SPRITE_HALF_WIDTH < 0 ||
-    p.x + SPRITE_HALF_WIDTH > MAP_WIDTH ||
+    p.x + SPRITE_HALF_WIDTH > world.width ||
     p.y - SPRITE_TOP < 0 ||
-    p.y > MAP_HEIGHT ||
-    overlapsSolid(playerBox(p))
+    p.y > world.height ||
+    overlapsWorld(world, playerBox(p))
   );
 }
 
 /** Moves each axis separately so the player slides along walls instead of sticking. */
-export function step(p: Vec, input: Input, dt: number): Vec {
+export function step(p: Vec, input: Input, dt: number, world: World = VILLAGE_WORLD): Vec {
   const len = Math.hypot(input.dx, input.dy);
   if (len === 0) return p;
   const dist = SPEED * Math.min(dt, 0.05);
   let next = p;
   const tryX = { x: next.x + (input.dx / len) * dist, y: next.y };
-  if (!blocked(tryX)) next = tryX;
+  if (!blocked(tryX, world)) next = tryX;
   const tryY = { x: next.x, y: next.y + (input.dy / len) * dist };
-  if (!blocked(tryY)) next = tryY;
+  if (!blocked(tryY, world)) next = tryY;
   return next;
 }
