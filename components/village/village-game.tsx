@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 
 import {
   C,
@@ -219,13 +219,27 @@ type Scene =
   | { kind: "curtain"; elapsed: number; started: boolean }
   | { kind: "finale"; elapsed: number };
 
+const MOBILE_DIRECTIONS = [
+  { code: "ArrowUp", label: "위", symbol: "▲", position: "col-start-2" },
+  { code: "ArrowLeft", label: "왼쪽", symbol: "◀", position: "col-start-1 row-start-2" },
+  { code: "ArrowDown", label: "아래", symbol: "▼", position: "col-start-2 row-start-2" },
+  { code: "ArrowRight", label: "오른쪽", symbol: "▶", position: "col-start-3 row-start-2" },
+] as const;
+
+const mobileButtonClass = "rounded border-2 border-[#59391f] bg-[#f3d699] font-bold text-[#422b1d] active:bg-[#d9aa63]";
+
 export function VillageGame() {
+  const [mobileMode, setMobileMode] = useState(false);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const touchKeysRef = useRef(new Map<number, string>());
+  const pressMobileRef = useRef<(code: string, pointerId?: number) => void>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
+    const viewport = viewportRef.current;
+    if (!canvas || !ctx || !viewport) return;
 
     const ground = buildGround();
     const groundCtx = ground.getContext("2d")!;
@@ -242,7 +256,7 @@ export function VillageGame() {
 
     let scale = 1; // device pixels per logical pixel
     const resize = () => {
-      const fit = Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H);
+      const fit = Math.min(viewport.clientWidth / VIEW_W, viewport.clientHeight / VIEW_H);
       // 정수 배율에 묶지 않고 창에 맞춰 가능한 한 크게 키운다.
       const cssScale = fit;
       const dpr = window.devicePixelRatio || 1;
@@ -253,6 +267,8 @@ export function VillageGame() {
       scale = canvas.width / VIEW_W;
     };
     resize();
+    const viewportObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
+    viewportObserver?.observe(viewport);
     window.addEventListener("resize", resize);
 
     let items: string[] = [];
@@ -262,6 +278,11 @@ export function VillageGame() {
     let place: Place = "village";
     let player: Vec = PLAYER_START;
     const pressed = new Set<string>();
+    const touchKeys = touchKeysRef.current;
+    const clearInput = () => {
+      pressed.clear();
+      touchKeys.clear();
+    };
     let stats: Stats = INITIAL_STATS;
     let facing: Facing = "down";
     let achievements: string[] = [];
@@ -279,7 +300,7 @@ export function VillageGame() {
       scene = { kind: "menu", title: line.title, body: line.body, options: [], sel: 0, building: null, speaker: line.speaker };
     };
     const startCurtain = () => {
-      pressed.clear();
+      clearInput();
       scene = { kind: "curtain", elapsed: 0, started: false };
     };
     const startFinale = () => {
@@ -355,7 +376,7 @@ export function VillageGame() {
       pup = null;
       petCount = 0;
       dialogQueue = [];
-      pressed.clear();
+      clearInput();
       scene = { kind: "walk" };
       persist();
       // 3단계를 채우고 장면을 보기 전에 닫았다면 이어서 보여 준다.
@@ -363,7 +384,7 @@ export function VillageGame() {
     };
 
     const beginOpening = () => {
-      pressed.clear();
+      clearInput();
       scene = { kind: "opening", state: OPENING_START };
     };
     const endOpening = () => startGame(NEW_GAME);
@@ -435,7 +456,10 @@ export function VillageGame() {
     const onHide = () => {
       const hidden = document.visibilityState === "hidden";
       audio.setHidden(hidden);
-      if (hidden) persist();
+      if (hidden) {
+        clearInput();
+        persist();
+      }
     };
     window.addEventListener("pagehide", persist);
     document.addEventListener("visibilitychange", onHide);
@@ -539,8 +563,7 @@ export function VillageGame() {
       }
     };
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const handleInput = (e: Pick<KeyboardEvent, "code" | "repeat" | "preventDefault">, pointerId?: number) => {
       audio.start();
       if (e.code === "KeyM") {
         if (!e.repeat) audio.toggleMute();
@@ -598,7 +621,7 @@ export function VillageGame() {
       if (e.code === "KeyJ" && scene.kind === "walk") {
         if (!e.repeat) {
           audio.sfx("open");
-          pressed.clear();
+          clearInput();
           scene = { kind: "book" };
         }
         return;
@@ -725,10 +748,17 @@ export function VillageGame() {
         if (delta !== 0) audio.sfx("move");
         scene = { ...scene, sel: (scene.sel + delta + n) % n };
       }
-      pressed.add(e.code);
+      if (pointerId === undefined) pressed.add(e.code);
+      else touchKeys.set(pointerId, e.code);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) handleInput(e);
+    };
+    pressMobileRef.current = (code, pointerId) => {
+      handleInput({ code, repeat: false, preventDefault: () => {} }, pointerId);
     };
     const onKeyUp = (e: KeyboardEvent) => pressed.delete(e.code);
-    const onBlur = () => pressed.clear();
+    const onBlur = clearInput;
     // 개발용: 검증을 위해 클로이드를 원하는 좌표로 옮긴다. 예) dispatchEvent(new CustomEvent("village:teleport", { detail: { x, y } }))
     const onTeleport = (e: Event) => {
       if (process.env.NODE_ENV !== "production") player = (e as CustomEvent<Vec>).detail;
@@ -1005,7 +1035,8 @@ export function VillageGame() {
         }
         scene = elapsed >= FADE_SECONDS ? { kind: "walk" } : { ...scene, elapsed, swapped };
       }
-      const input = scene.kind === "walk" ? directionFromKeys(pressed) : { dx: 0, dy: 0 };
+      const keys = touchKeys.size ? new Set([...pressed, ...touchKeys.values()]) : pressed;
+      const input = scene.kind === "walk" ? directionFromKeys(keys) : { dx: 0, dy: 0 };
       moving = input.dx !== 0 || input.dy !== 0;
       if (moving) {
         player = step(player, input, dt, worldOf(place, items, festival.stage), speedFactor(upgrades.speed));
@@ -1030,6 +1061,9 @@ export function VillageGame() {
 
     return () => {
       cancelAnimationFrame(raf);
+      viewportObserver?.disconnect();
+      clearInput();
+      pressMobileRef.current = null;
       window.removeEventListener("resize", resize);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
@@ -1044,14 +1078,81 @@ export function VillageGame() {
     };
   }, []);
 
+  const pressMobile = (event: PointerEvent<HTMLButtonElement>, code: string) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pressMobileRef.current?.(code, event.pointerId);
+  };
+  const releaseMobile = (event: PointerEvent<HTMLDivElement>) => {
+    touchKeysRef.current.delete(event.pointerId);
+  };
+
   return (
-    <canvas
-      ref={canvasRef}
-      role="img"
-      aria-label="클로이드밸리 마을. 방향키 또는 WASD로 클로이드를 움직입니다."
-      className="block [image-rendering:pixelated]"
-      width={VIEW_W}
-      height={VIEW_H}
-    />
+    <div className="flex h-full w-full flex-col">
+      <div className="flex shrink-0 justify-end px-2 py-1">
+        <button
+          type="button"
+          aria-pressed={mobileMode}
+          className={`${mobileButtonClass} min-h-11 px-3 text-sm aria-pressed:bg-[#d9aa63]`}
+          onKeyDown={(event) => {
+            if (event.code === "Space" || event.code === "Enter" || event.code === "NumpadEnter") {
+              event.stopPropagation();
+            }
+          }}
+          onClick={() => {
+            touchKeysRef.current.clear();
+            setMobileMode((enabled) => !enabled);
+          }}
+        >
+          모바일 모드
+        </button>
+      </div>
+      <div ref={viewportRef} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label="클로이드밸리 마을. 방향키 또는 WASD로 클로이드를 움직입니다."
+          className="block [image-rendering:pixelated]"
+          width={VIEW_W}
+          height={VIEW_H}
+        />
+      </div>
+      {mobileMode && (
+        <div
+          role="group"
+          aria-label="모바일 조작"
+          className="mx-auto flex w-full max-w-lg shrink-0 touch-none select-none items-center justify-between gap-4 px-4 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+          onContextMenu={(event) => event.preventDefault()}
+          onPointerUp={releaseMobile}
+          onPointerCancel={releaseMobile}
+          onLostPointerCapture={releaseMobile}
+        >
+          <div className="grid grid-cols-3 gap-1">
+            {MOBILE_DIRECTIONS.map(({ code, label, symbol, position }) => (
+              <button
+                key={code}
+                type="button"
+                aria-label={label}
+                className={`${mobileButtonClass} ${position} size-12`}
+                onPointerDown={(event) => pressMobile(event, code)}
+              >
+                {symbol}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className={`${mobileButtonClass} min-h-12 px-4 text-sm`}
+            onPointerDown={(event) => pressMobile(event, "Space")}
+            onClick={(event) => {
+              if (event.detail === 0) pressMobileRef.current?.("Space");
+            }}
+          >
+            스페이스
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
