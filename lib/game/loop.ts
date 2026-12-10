@@ -31,8 +31,8 @@ export const JOBS: Record<JobId, Job> = {
 
 /** 하루 한 번만 되는 일이 오늘 끝났는지 담는 칸과, 이미 했을 때의 안내. */
 const DAILY: Partial<Record<JobId, { flag: "choreDone" | "gardenDone"; message: string }>> = {
-  "resident-home": { flag: "choreDone", message: "오늘은 도울 일이 없어요" },
-  garden: { flag: "gardenDone", message: "오늘은 밭 일을 다 끝냈어요" },
+  "resident-home": { flag: "choreDone", message: "오늘 업무는 마감. 더 하면 야근이다" },
+  garden: { flag: "gardenDone", message: "오늘 밭 업무는 마감. 작물도 퇴근했다" },
 };
 
 export const SCARF_PRICE = 150;
@@ -47,7 +47,7 @@ export function work(stats: Stats, id: JobId, batteryLevel = 0): Outcome {
   const job = { ...JOBS[id], drain: drainFor(JOBS[id].drain, batteryLevel) };
   const daily = job.oncePerDay ? DAILY[id] : undefined;
   if (daily && stats[daily.flag]) return { ok: false, message: daily.message };
-  if (stats.battery < job.drain) return { ok: false, message: "배터리가 부족해요. 집에서 충전하세요" };
+  if (stats.battery < job.drain) return { ok: false, message: "이슈 발생: 체력 이슈. 집에서 충전하세요" };
   return {
     ok: true,
     stats: {
@@ -66,7 +66,7 @@ export function recharge(stats: Stats): Stats {
 
 export function buyScarf(stats: Stats): Outcome {
   if (stats.scarf) return { ok: false, message: "이미 스카프를 가지고 있어요" };
-  if (stats.money < SCARF_PRICE) return { ok: false, message: "돈이 조금 부족해요" };
+  if (stats.money < SCARF_PRICE) return { ok: false, message: "마음만은 부자입니다" };
   return { ok: true, stats: { ...stats, money: stats.money - SCARF_PRICE, scarf: true } };
 }
 

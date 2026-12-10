@@ -19,7 +19,7 @@ describe("소품 상점", () => {
 
   it("돈이 모자라면 사지 못한다", () => {
     const r = buyItem({ ...INITIAL_STATS, money: 10 }, [], "lamp");
-    expect(r).toEqual({ ok: false, message: "돈이 조금 부족해요" });
+    expect(r).toEqual({ ok: false, message: "마음만은 부자입니다" });
   });
 
   it("이미 산 것은 다시 사지 못한다", () => {

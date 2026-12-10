@@ -38,7 +38,7 @@ export function buyUpgrade(stats: Stats, up: Upgrades, kind: UpgradeKind): Upgra
   const spec = UPGRADE_SPECS[kind];
   const price = nextPrice(up, kind);
   if (price === null) return { ok: false, message: `${spec.name}은(는) 이미 가장 높아요` };
-  if (stats.money < price) return { ok: false, message: "돈이 조금 부족해요" };
+  if (stats.money < price) return { ok: false, message: "마음만은 부자입니다" };
   const level = up[kind] + 1;
   return {
     ok: true,
