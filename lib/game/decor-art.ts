@@ -142,3 +142,21 @@ export function drawButterfly(ctx: Ctx, hx: number, hy: number, i: number, t: nu
     rect(ctx, x + 1, y, 1, 2, color);
   }
 }
+
+/** 마을 축제 모금함: 나무 기둥 위의 상자. 윗면에 동전 구멍과 하트가 있다. */
+export function drawFundBox(ctx: Ctx, r: Rect) {
+  const { x, y } = r;
+  rect(ctx, x + 1, y + r.h - 1, r.w, 2, C.shadow);
+  // 기둥
+  rect(ctx, x + 4, y + 4, 4, r.h - 3, C.outline);
+  rect(ctx, x + 5, y + 5, 2, r.h - 5, C.wood);
+  // 상자
+  rect(ctx, x - 1, y - 7, r.w + 2, 11, C.outline);
+  rect(ctx, x, y - 6, r.w, 9, "#c98a4b");
+  rect(ctx, x, y - 6, r.w, 2, "#e0a868");
+  rect(ctx, x + 2, y - 4, r.w - 4, 1, C.outline); // 동전 구멍
+  rect(ctx, x + 4, y - 1, 1, 1, "#e5533d");
+  rect(ctx, x + 7, y - 1, 1, 1, "#e5533d");
+  rect(ctx, x + 4, y, 4, 1, "#e5533d");
+  rect(ctx, x + 5, y + 1, 2, 1, "#e5533d");
+}

@@ -24,6 +24,7 @@ const sample: SaveData = {
   social: { affinity: { resident: 2 }, favors: { "toast-owner": "active" }, talked: ["resident"], pet: "bread" },
   items: ["wall-clock"],
   upgrades: { battery: 1, speed: 2 },
+  festival: { stage: 2, seen: false },
 };
 
 describe("저장과 불러오기", () => {
@@ -108,7 +109,7 @@ describe("parseSave", () => {
   });
 
   it("새 게임 상태도 저장 형식에 맞는다", () => {
-    const fresh: SaveData = { v: 2, stats: INITIAL_STATS, place: "village", player: PLAYER_START, facing: "down", achievements: [], social: { affinity: {}, favors: {}, talked: [], pet: "none" }, items: [], upgrades: { battery: 0, speed: 0 } };
+    const fresh: SaveData = { v: 2, stats: INITIAL_STATS, place: "village", player: PLAYER_START, facing: "down", achievements: [], social: { affinity: {}, favors: {}, talked: [], pet: "none" }, items: [], upgrades: { battery: 0, speed: 0 }, festival: { stage: 0, seen: false } };
     expect(parseSave(JSON.stringify(fresh))).toEqual(fresh);
   });
 
@@ -125,7 +126,12 @@ describe("parseSave", () => {
 
   it("v1 저장은 마을에 있는 것으로 읽는다", () => {
     const v1 = JSON.stringify({ v: 1, stats: sample.stats, player: sample.player, facing: sample.facing });
-    expect(parseSave(v1)).toEqual({ ...sample, place: "village", achievements: [], social: { affinity: {}, favors: {}, talked: [], pet: "none" }, items: [], upgrades: { battery: 0, speed: 0 } });
+    expect(parseSave(v1)).toEqual({ ...sample, place: "village", achievements: [], social: { affinity: {}, favors: {}, talked: [], pet: "none" }, items: [], upgrades: { battery: 0, speed: 0 }, festival: { stage: 0, seen: false } });
+  });
+
+  it("모금 정보가 없는 옛 저장은 0단계로 읽는다", () => {
+    const old = { ...sample, festival: undefined };
+    expect(parseSave(JSON.stringify(old))?.festival).toEqual({ stage: 0, seen: false });
   });
 
   it("방 안의 저장은 방 안 위치로 읽는다", () => {

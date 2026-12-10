@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { cleanOwned, newlyUnlocked } from "@/lib/game/achievements";
+import { NEW_FESTIVAL } from "@/lib/game/festival";
 import { NEW_SOCIAL } from "@/lib/game/favors";
 import { INITIAL_STATS } from "@/lib/game/loop";
 import { SHOP_ITEMS } from "@/lib/game/shop";
 import { NEW_UPGRADES } from "@/lib/game/upgrades";
 
-const start = { stats: INITIAL_STATS, items: [], upgrades: NEW_UPGRADES, social: NEW_SOCIAL };
+const start = { stats: INITIAL_STATS, items: [], upgrades: NEW_UPGRADES, social: NEW_SOCIAL, festival: NEW_FESTIVAL };
 
 describe("업적", () => {
   it("처음 상태에서는 달성한 업적이 없다", () => {
@@ -43,6 +44,13 @@ describe("업적", () => {
     expect(ids).toEqual(["good-neighbor", "best-friend"]);
     const one = { ...social, favors: { "toast-owner": "done" } as const };
     expect(newlyUnlocked({ ...start, social: one }, []).map((a) => a.id)).toEqual(["best-friend"]);
+  });
+
+  it("모금하면 축제 준비 시작, 3단계를 채우면 축제 업적을 얻는다", () => {
+    const first = { ...start, festival: { stage: 1, seen: false } };
+    expect(newlyUnlocked(first, []).map((a) => a.id)).toEqual(["festival-start"]);
+    const done = { ...start, festival: { stage: 3, seen: false } };
+    expect(newlyUnlocked(done, []).map((a) => a.id)).toEqual(["festival-start", "festival-done"]);
   });
 
   it("저장 데이터에서 모르는 값과 중복을 걸러 낸다", () => {

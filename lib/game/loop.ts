@@ -113,7 +113,7 @@ export function buyScarf(stats: Stats): Outcome {
   return { ok: true, stats: { ...stats, money: stats.money - SCARF_PRICE, scarf: true } };
 }
 
-export type OptionId = "work" | "recharge" | "buy" | "buy-item" | "upgrade" | "exit";
+export type OptionId = "work" | "recharge" | "buy" | "buy-item" | "upgrade" | "donate" | "exit";
 /** item은 buy-item 선택지가 사려는 소품 id. */
 export type Option = { id: OptionId; label: string; item?: string; kind?: UpgradeKind };
 

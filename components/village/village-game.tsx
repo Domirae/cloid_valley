@@ -26,23 +26,25 @@ import {
   type Facing,
 } from "@/lib/game/art";
 import { PUP_SPOT, breadGiftDue, breadGiftLines, followStep, meetPup, nearPup, petLine, pupStray, type DialogLine, type PupState } from "@/lib/game/pet";
-import { drawButterfly, drawFlowerBed, drawPond, drawPondMotion, drawWell } from "@/lib/game/decor-art";
+import { drawButterfly, drawFlowerBed, drawPond, drawFundBox, drawPondMotion, drawWell } from "@/lib/game/decor-art";
 import { ACHIEVEMENTS, newlyUnlocked } from "@/lib/game/achievements";
 import { NEW_SOCIAL, MAX_AFFINITY, talk, type Social } from "@/lib/game/favors";
+import { NEW_FESTIVAL, donate, festivalLineOf, fundGreeting, fundOptions, gatherSpots, isFestivalOpen, type Festival } from "@/lib/game/festival";
+import { drawFestivalGlow, drawFestivalOverhead, drawFestivalStage, drawFestivalTable } from "@/lib/game/festival-art";
 import { buyItem, itemById, unowned } from "@/lib/game/shop";
 import { NEW_UPGRADES, buyUpgrade, speedFactor, type Upgrades } from "@/lib/game/upgrades";
 import { lightOf, tintCss, tintOf } from "@/lib/game/daylight";
 import { createAudio } from "@/lib/game/audio";
 import { OPENING_SCENES, OPENING_START, pressOpening, stepOpening, type OpeningState } from "@/lib/game/opening";
 import { OPENING_IMAGES, SKIP_BUTTON, drawOpeningBackdrop, drawOpeningOverlay, type OpeningImages } from "@/lib/game/opening-art";
-import { TITLE_SHOPS, buildTitleBackdrop, drawPetals } from "@/lib/game/title-art";
-import { awayLineOf, buildingAtDoor, greetingOf, lineOf, nearGarden, nearNpc, nearPond } from "@/lib/game/interaction";
+import { TITLE_IMAGE, drawPetals, drawTitleImage } from "@/lib/game/title-art";
+import { awayLineOf, buildingAtDoor, greetingOf, lineOf, nearFundBox, nearGarden, nearNpc, nearPond } from "@/lib/game/interaction";
 import { INITIAL_STATS, JOBS, buyScarf, catchOfPay, isHarvest, isJobId, jobTitle, optionsOf, recharge, work, type JobId, type Option, type Stats } from "@/lib/game/loop";
 import { directionFromKeys, isMovementKey, playerBox, step, type Vec } from "@/lib/game/movement";
 import { buildRoom } from "@/lib/game/room-art";
 import { ROOM_H, ROOM_START, ROOM_W, TABLE, nearSpot, onDoorMat } from "@/lib/game/room";
 import { NEW_GAME, clearSave, loadSave, worldOf, writeSave, type Place, type SaveData } from "@/lib/game/save";
-import { SETTINGS_ROWS, TITLE_BUTTONS, UI_FONT, drawSettings, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBook, drawBubble, drawDayTransition, drawDialog, drawFade, drawHud, drawResult, drawSpeaker, drawToast, preloadPortraits, drawWorkScene } from "@/lib/game/ui";
+import { SETTINGS_ROWS, TITLE_BUTTONS, UI_FONT, drawSettings, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBook, drawBubble, drawDayTransition, drawDialog, drawFade, drawFinale, drawHud, drawResult, drawSpeaker, drawToast, preloadPortraits, drawWorkScene } from "@/lib/game/ui";
 import {
   BENCHES,
   BUTTERFLY_SPOTS,
@@ -50,6 +52,9 @@ import {
   GARDEN,
   POND,
   WELL,
+  FUND_BOX,
+  FESTIVAL_STAGE,
+  FESTIVAL_TABLE,
   HOST_OF,
   NPCS,
   type NpcLook,
@@ -89,6 +94,17 @@ const DOOR_PATHS: Rect[] = [
   { x: 204, y: 188, w: 16, h: 6 },
 ];
 
+/**
+ * 문 앞 짧은 길이 막대기처럼 보이지 않게 덧대는 땅.
+ * 문 앞에는 넓은 앞마당을, 큰길과 만나는 곳에는 살짝 벌어진 어귀를 둔다.
+ */
+const DOOR_YARDS: Rect[] = buildings.flatMap((b) => {
+  const d = doorOf(b);
+  return [{ x: d.x - 14, y: d.y, w: 28, h: 8 }];
+});
+const ROAD_MOUTHS: Rect[] = DOOR_PATHS.filter((p) => p.w < 24 && p.y < ROAD_H.y && p.y + p.h >= ROAD_H.y).map((p) => ({ x: p.x - 4, y: ROAD_H.y - 4, w: p.w + 8, h: 4 }));
+const ALL_PATHS: Rect[] = [ROAD_H, ROAD_V, ...DOOR_PATHS, ...DOOR_YARDS, ...ROAD_MOUTHS];
+
 /** 문 앞에서 띄우는 안내. 외출 중인 집은 두드리기만 할 수 있다. */
 const doorPrompt = (b: Building) => (b.away ? "문 두드리기" : "들어가기");
 
@@ -115,7 +131,7 @@ function buildGround() {
   const ctx = canvas.getContext("2d")!;
   const rand = seeded(7);
   drawGrass(ctx, MAP_WIDTH, MAP_HEIGHT, rand);
-  const paths = [ROAD_H, ROAD_V, ...DOOR_PATHS];
+  const paths = ALL_PATHS;
   // Fill, outline, then repaint every interior so outlines only remain where a
   // path meets grass, and add the pebble texture last.
   ctx.fillStyle = C.dirt;
@@ -129,7 +145,7 @@ function buildGround() {
   for (const bed of FLOWER_BEDS) drawFlowerBed(ctx, bed);
   drawPond(ctx, POND);
 
-  const busy: Rect[] = [...paths, GARDEN, POND, WELL, ...BENCHES, ...FLOWER_BEDS, ...buildings, { x: PLAZA.cx - PLAZA.r, y: PLAZA.cy - PLAZA.r, w: PLAZA.r * 2, h: PLAZA.r * 2 }];
+  const busy: Rect[] = [...paths, GARDEN, POND, WELL, FUND_BOX, ...BENCHES, ...FLOWER_BEDS, ...buildings, { x: PLAZA.cx - PLAZA.r, y: PLAZA.cy - PLAZA.r, w: PLAZA.r * 2, h: PLAZA.r * 2 }];
   for (const t of trees) busy.push({ x: t.x, y: t.y, w: 16, h: 24 });
   let placed = 0;
   while (placed < 320) {
@@ -148,12 +164,19 @@ type Drawable = { sortY: number; draw: (ctx: CanvasRenderingContext2D) => void }
 const STATIC_OBJECTS: Drawable[] = [
   ...buildings.map((b) => ({ sortY: b.y + b.h, draw: (ctx: CanvasRenderingContext2D) => drawBuilding(ctx, b) })),
   ...trees.map((t) => ({ sortY: t.y + 23, draw: (ctx: CanvasRenderingContext2D) => drawTree(ctx, t) })),
-  ...NPCS.map((n) => ({ sortY: n.y, draw: (ctx: CanvasRenderingContext2D) => drawNpc(ctx, n.look, n.x, n.y, n.tone) })),
   ...fences.map((f) => ({ sortY: f.y + f.h, draw: (ctx: CanvasRenderingContext2D) => drawFence(ctx, f) })),
+  { sortY: FUND_BOX.y + FUND_BOX.h, draw: (ctx: CanvasRenderingContext2D) => drawFundBox(ctx, FUND_BOX) },
   { sortY: WELL.y + WELL.h, draw: (ctx: CanvasRenderingContext2D) => drawWell(ctx, WELL) },
   ...BENCHES.map((r) => ({ sortY: r.y + r.h, draw: (ctx: CanvasRenderingContext2D) => drawBench(ctx, r.x, r.y) })),
   ...LAMPS.map((l) => ({ sortY: l.y, draw: (ctx: CanvasRenderingContext2D) => drawLamp(ctx, l.x, l.y) })),
 ];
+
+/** 마을에 평소처럼 서 있는 주민. 축제 장면에서는 광장으로 모인다. */
+const NPC_OBJECTS: Drawable[] = NPCS.map((n) => ({ sortY: n.y, draw: (ctx: CanvasRenderingContext2D) => drawNpc(ctx, n.look, n.x, n.y, n.tone) }));
+
+/** 축제 장면의 암전과 엔딩 문구가 이어지는 시간(초). */
+const CURTAIN_SECONDS = 0.9;
+const FINALE_SECONDS = 5;
 
 function facingOf(dx: number, dy: number, prev: Facing): Facing {
   if (dx < 0) return "left";
@@ -165,7 +188,7 @@ function facingOf(dx: number, dy: number, prev: Facing): Facing {
 
 /** 일하는 장면과 날짜 연출의 길이(초). */
 const WORK_SECONDS = 3.5;
-const DAY_SECONDS = 2.4;
+const DAY_SECONDS = 4.2;
 /** 업적 알림이 떠 있는 시간(초). */
 const TOAST_SECONDS = 3;
 
@@ -189,10 +212,12 @@ type Scene =
   | { kind: "walk" }
   | { kind: "book" }
   | { kind: "fade"; elapsed: number; to: Place; swapped: boolean }
-  | { kind: "menu"; title: string; body: string; options: Option[]; sel: number; building: Building | null; speaker?: NpcLook }
+  | { kind: "menu"; title: string; body: string; options: Option[]; sel: number; building: Building | null; speaker?: NpcLook; /** 마을 축제 모금함 대화창이면 true. */ fund?: boolean }
   | { kind: "work"; job: JobId; title: string; building: Building | null; elapsed: number; next: Stats }
   | { kind: "result"; job: JobId; title: string; building: Building | null; pay: number; drain: number }
-  | { kind: "day"; building: Building; elapsed: number; applied: boolean };
+  | { kind: "day"; building: Building; elapsed: number; applied: boolean }
+  | { kind: "curtain"; elapsed: number; started: boolean }
+  | { kind: "finale"; elapsed: number };
 
 export function VillageGame() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -206,7 +231,10 @@ export function VillageGame() {
     const groundCtx = ground.getContext("2d")!;
     /** 땅 그림에 지금 그려 둔 작물 단계. 달라지면 밭만 다시 그린다. */
     let shownCrop = -1;
-    const titleBackdrop = buildTitleBackdrop();
+    let titleImage: HTMLImageElement | null = null;
+    const titleImg = new Image();
+    titleImg.onload = () => (titleImage = titleImg);
+    titleImg.src = TITLE_IMAGE;
     const frame = document.createElement("canvas");
     frame.width = VIEW_W;
     frame.height = VIEW_H;
@@ -238,6 +266,9 @@ export function VillageGame() {
     let facing: Facing = "down";
     let achievements: string[] = [];
     let social: Social = NEW_SOCIAL;
+    let festival: Festival = NEW_FESTIVAL;
+    /** 축제 장면이 진행 중이면 true. 주민이 광장에 모여 있다. 저장하지 않는다. */
+    let show = false;
     /** 식구가 된 강아지의 지금 위치. 식구가 되기 전이나 방 안에서는 null. 저장하지 않는다. */
     let pup: PupState | null = null;
     /** 강아지를 쓰다듬은 횟수(이번 방문). */
@@ -246,6 +277,15 @@ export function VillageGame() {
     let dialogQueue: DialogLine[] = [];
     const showLine = (line: DialogLine) => {
       scene = { kind: "menu", title: line.title, body: line.body, options: [], sel: 0, building: null, speaker: line.speaker };
+    };
+    const startCurtain = () => {
+      pressed.clear();
+      scene = { kind: "curtain", elapsed: 0, started: false };
+    };
+    const startFinale = () => {
+      dialogQueue = [];
+      audio.sfx("pay");
+      scene = { kind: "finale", elapsed: 0 };
     };
     const tellStory = (lines: DialogLine[]) => {
       dialogQueue = lines.slice(1);
@@ -292,11 +332,11 @@ export function VillageGame() {
     const persist = () => {
       lastSave = performance.now();
       if (!playing()) return;
-      for (const a of newlyUnlocked({ stats, items, upgrades, social }, achievements)) {
+      for (const a of newlyUnlocked({ stats, items, upgrades, social, festival }, achievements)) {
         achievements = [...achievements, a.id];
         toasts.push({ title: a.title, age: 0 });
       }
-      if (store) writeSave(store, { v: 2, stats, place, player, facing, achievements, social, items, upgrades });
+      if (store) writeSave(store, { v: 2, stats, place, player, facing, achievements, social, items, upgrades, festival });
     };
 
     const startGame = (data: SaveData) => {
@@ -308,6 +348,8 @@ export function VillageGame() {
       social = data.social;
       items = data.items;
       upgrades = data.upgrades;
+      festival = data.festival;
+      show = false;
       room = buildRoom(items);
       toasts.length = 0;
       pup = null;
@@ -316,6 +358,8 @@ export function VillageGame() {
       pressed.clear();
       scene = { kind: "walk" };
       persist();
+      // 3단계를 채우고 장면을 보기 전에 닫았다면 이어서 보여 준다.
+      if (isFestivalOpen(festival) && !festival.seen && place === "village") startCurtain();
     };
 
     const beginOpening = () => {
@@ -408,7 +452,32 @@ export function VillageGame() {
       scene = { kind: "menu", title: building.name, body, options: optionsOf(stats, building, unowned(items), upgrades), sel: 0, building, speaker: HOST_OF[building.id] };
     };
 
+    const openFund = (body = fundGreeting(festival)) => {
+      scene = { kind: "menu", title: "마을 축제 모금함", body, options: fundOptions(festival), sel: 0, building: null, fund: true };
+    };
+
     const choose = (menu: Extract<Scene, { kind: "menu" }>) => {
+      if (menu.fund) {
+        const option = menu.options[menu.sel];
+        if (option.id === "donate") {
+          const r = donate(stats, festival);
+          if (r.ok) {
+            stats = r.stats;
+            festival = r.festival;
+            persist();
+            audio.sfx("buy");
+            if (isFestivalOpen(festival)) startCurtain();
+            else openFund(r.message);
+          } else {
+            audio.sfx("deny");
+            openFund(r.message);
+          }
+        } else {
+          audio.sfx("close");
+          scene = { kind: "walk" };
+        }
+        return;
+      }
       const building = menu.building;
       if (!building) {
         scene = { kind: "walk" };
@@ -596,6 +665,9 @@ export function VillageGame() {
                 persist();
                 tellStory(met.lines);
               }
+            } else if (nearFundBox(player)) {
+              audio.sfx("open");
+              openFund();
             } else if (nearPond(player)) {
               // 연못 앞에서 낚싯대를 드리운다. 무엇이 걸릴지는 시작할 때 정해진다.
               const r = work(stats, "fishing", upgrades.battery);
@@ -619,11 +691,16 @@ export function VillageGame() {
             }
           }
         } else if (scene.kind === "menu") {
-          if (confirm && scene.options.length > 0) {
+          if (show && e.code === "Escape") {
+            // 건너뛰기: 남은 대사를 접고 바로 엔딩으로 간다.
+            startFinale();
+          } else if (confirm && scene.options.length > 0) {
             choose(scene);
           } else if (dialogQueue.length > 0) {
             audio.sfx("open");
             showLine(dialogQueue.shift()!);
+          } else if (show) {
+            startFinale();
           } else {
             audio.sfx("close");
             scene = { kind: "walk" };
@@ -675,11 +752,13 @@ export function VillageGame() {
 
       fctx.setTransform(1, 0, 0, 1, 0, 0);
       if (scene.kind === "title" || scene.kind === "confirm" || scene.kind === "settings") {
-        fctx.drawImage(titleBackdrop, 0, 0);
+        drawTitleImage(ctx, titleImage);
+        // 벚꽃잎만 투명한 프레임에 그려 그림 위에 얹는다.
+        fctx.clearRect(0, 0, VIEW_W, VIEW_H);
         drawPetals(fctx, t / 1000);
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
-        drawTitle(ctx, scale, scene.kind === "title" ? scene.sel : -1, saved !== null, TITLE_SHOPS);
+        drawTitle(ctx, scale, scene.kind === "title" ? scene.sel : -1, saved !== null);
         drawSpeaker(ctx, scale, audio.isMuted(), VIEW_W - 22);
         if (scene.kind === "confirm") {
           drawDialog(ctx, scale, "새 게임", "처음부터 다시 시작할까요? 지금 진행은 사라져요", t, ["취소", "처음부터 시작"], scene.sel);
@@ -706,6 +785,7 @@ export function VillageGame() {
         fctx.drawImage(ground, -camX, -camY);
       }
       fctx.setTransform(1, 0, 0, 1, offX, offY);
+      if (!inRoom) drawFestivalStage(fctx, FESTIVAL_STAGE, festival.stage);
 
       const px = Math.round(player.x);
       const py = Math.round(player.y);
@@ -731,8 +811,13 @@ export function VillageGame() {
           const p = pup;
           pets.push({ sortY: p.y, draw: (c) => drawPup(c, Math.round(p.x), Math.round(p.y), p.facing, Math.floor(t / 160) % 2, !p.moving) });
         }
-        const objects = [...STATIC_OBJECTS, ...pets, playerObj].sort((a, b) => a.sortY - b.sortY);
+        const table: Drawable[] = festival.stage >= 2 ? [{ sortY: FESTIVAL_TABLE.y + FESTIVAL_TABLE.h, draw: (c) => drawFestivalTable(c, FESTIVAL_TABLE) }] : [];
+        // 축제 장면에서는 주민이 광장 둘레에 모여 선다.
+        const spots = gatherSpots(NPCS.length);
+        const people: Drawable[] = show ? NPCS.map((n, i) => ({ sortY: spots[i].y, draw: (c) => drawNpc(c, n.look, spots[i].x, spots[i].y, n.tone) })) : NPC_OBJECTS;
+        const objects = [...STATIC_OBJECTS, ...table, ...people, ...pets, playerObj].sort((a, b) => a.sortY - b.sortY);
         for (const o of objects) o.draw(fctx);
+        drawFestivalOverhead(fctx, festival.stage, t / 1000);
         for (const s of SMOKE_FROM) drawSmoke(fctx, s.x, s.y, t / 1000);
         BUTTERFLY_SPOTS.forEach((s, i) => drawButterfly(fctx, s.x, s.y, i, t / 1000));
       }
@@ -751,6 +836,12 @@ export function VillageGame() {
             if (b.away) continue;
             for (const wx of [0.22, 0.78]) drawGlow(fctx, b.x + b.w * wx, b.y + b.h * 0.55, 18, light);
           }
+          fctx.setTransform(1, 0, 0, 1, 0, 0);
+        }
+        if (festival.stage >= 2) {
+          // 축제 등불은 낮에도 은은하게, 어두워지면 더 밝게 번진다.
+          fctx.setTransform(1, 0, 0, 1, offX, offY);
+          drawFestivalGlow(fctx, festival.stage, t / 1000, 0.35 + light * 0.65);
           fctx.setTransform(1, 0, 0, 1, 0, 0);
         }
       }
@@ -791,6 +882,8 @@ export function VillageGame() {
                   : social.pet === "bread"
                     ? "빵 주기"
                     : "다가가기"
+                : nearFundBox(player)
+                ? "모금하기"
                 : nearPond(player)
                 ? "낚시하기"
                 : nearGarden(player)
@@ -813,6 +906,8 @@ export function VillageGame() {
       drawSpeaker(ctx, scale, audio.isMuted());
       if (toasts.length > 0) drawToast(ctx, scale, toasts[0].title, toasts[0].age, TOAST_SECONDS);
       if (scene.kind === "fade") drawFade(ctx, scene.elapsed / FADE_SECONDS);
+      if (scene.kind === "curtain") drawFade(ctx, scene.elapsed / CURTAIN_SECONDS);
+      if (scene.kind === "finale") drawFinale(ctx, scale, scene.elapsed / FINALE_SECONDS, t);
       if (scene.kind === "day") drawDayTransition(ctx, scale, stats.day, scene.elapsed / DAY_SECONDS);
     };
 
@@ -859,6 +954,38 @@ export function VillageGame() {
         if (elapsed >= DAY_SECONDS) openMenu(scene.building, "오늘도 어찌저찌 살아냈다. 배터리 100%.");
         else scene = { ...scene, elapsed, applied };
       }
+      if (scene.kind === "curtain") {
+        const elapsed = scene.elapsed + dt;
+        let started = scene.started;
+        if (!started && elapsed >= CURTAIN_SECONDS / 2) {
+          started = true;
+          show = true;
+          place = "village";
+          player = { x: 320, y: 214 };
+          facing = "up";
+          moving = false;
+        }
+        if (elapsed >= CURTAIN_SECONDS) {
+          audio.sfx("open");
+          tellStory([
+            { title: "마을 축제", body: "광장에 마을 사람들이 모였다. 등불이 켜지고 깃발이 흔들린다." },
+            ...NPCS.map((n) => ({ title: n.name, body: festivalLineOf(n.id), speaker: n.look })),
+            { title: "마을 축제", body: "모두가 웃고 있다. 클로이드는 오늘의 배터리 100%가 아깝지 않다고 생각했다." },
+          ]);
+        } else {
+          scene = { kind: "curtain", elapsed, started };
+        }
+      } else if (scene.kind === "finale") {
+        const elapsed = scene.elapsed + dt;
+        if (elapsed >= FINALE_SECONDS) {
+          show = false;
+          festival = { ...festival, seen: true };
+          persist();
+          scene = { kind: "walk" };
+        } else {
+          scene = { kind: "finale", elapsed };
+        }
+      }
       if (scene.kind === "fade") {
         const elapsed = scene.elapsed + dt;
         let swapped = scene.swapped;
@@ -881,7 +1008,7 @@ export function VillageGame() {
       const input = scene.kind === "walk" ? directionFromKeys(pressed) : { dx: 0, dy: 0 };
       moving = input.dx !== 0 || input.dy !== 0;
       if (moving) {
-        player = step(player, input, dt, worldOf(place, items), speedFactor(upgrades.speed));
+        player = step(player, input, dt, worldOf(place, items, festival.stage), speedFactor(upgrades.speed));
         facing = facingOf(input.dx, input.dy, facing);
         animTime += dt;
       }
