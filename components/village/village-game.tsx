@@ -69,6 +69,7 @@ const DOOR_PATHS: Rect[] = [
   { x: 80, y: 112, w: 16, h: 82 },
   { x: 260, y: 120, w: 16, h: 74 },
   { x: 494, y: 120, w: 20, h: 74 },
+  { x: 388, y: 328, w: 16, h: 12 },
   { x: 80, y: 328, w: 16, h: 24 },
   { x: 80, y: 340, w: 226, h: 12 },
   { x: 488, y: 328, w: 16, h: 24 },
@@ -82,6 +83,7 @@ const LABEL_OFFSET: Record<Building["style"], number> = {
   toast: 18,
   scarf: 18,
   factory: 12,
+  academy: 20,
 };
 
 const SMOKE_FROM = buildings
