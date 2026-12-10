@@ -22,11 +22,12 @@ import {
   seeded,
   type Facing,
 } from "@/lib/game/art";
+import { createAudio } from "@/lib/game/audio";
 import { NPC_GREETING, buildingAtDoor, greetingOf, nearNpc } from "@/lib/game/interaction";
 import { INITIAL_STATS, JOBS, buyScarf, isJobId, optionsOf, recharge, work, type JobId, type Option, type Stats } from "@/lib/game/loop";
 import { directionFromKeys, isMovementKey, step, type Vec } from "@/lib/game/movement";
 import { NEW_GAME, loadSave, writeSave, type SaveData } from "@/lib/game/save";
-import { TITLE_BUTTONS, UI_FONT, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBubble, drawDayTransition, drawDialog, drawHud, drawResult, drawWorkScene } from "@/lib/game/ui";
+import { TITLE_BUTTONS, UI_FONT, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBubble, drawDayTransition, drawDialog, drawHud, drawResult, drawSpeaker, drawWorkScene } from "@/lib/game/ui";
 import {
   GARDEN,
   NPC,
@@ -176,6 +177,11 @@ export function VillageGame() {
     let facing: Facing = "down";
     let scene: Scene = { kind: "title", sel: 0 };
 
+    const audio = createAudio();
+    // 첫 입력 뒤에야 소리를 시작한다. 그 전에는 AudioContext를 만들지 않는다.
+    const wake = () => audio.start();
+    window.addEventListener("pointerdown", wake);
+
     const store = (() => {
       try {
         return window.localStorage;
@@ -204,16 +210,23 @@ export function VillageGame() {
 
     const activateTitle = (index: number) => {
       if (index === 0) {
+        audio.sfx("select");
         if (saved) scene = { kind: "confirm", sel: 0 };
         else startGame(NEW_GAME);
       } else if (saved) {
+        audio.sfx("select");
         startGame(saved);
       }
     };
 
     const activateConfirm = (index: number) => {
-      if (index === 1) startGame(NEW_GAME);
-      else scene = { kind: "title", sel: 0 };
+      if (index === 1) {
+        audio.sfx("select");
+        startGame(NEW_GAME);
+      } else {
+        audio.sfx("close");
+        scene = { kind: "title", sel: 0 };
+      }
     };
 
     const toLogical = (e: MouseEvent) => {
@@ -238,7 +251,9 @@ export function VillageGame() {
     canvas.addEventListener("mousemove", onMouseMove);
     canvas.addEventListener("click", onClick);
     const onHide = () => {
-      if (document.visibilityState === "hidden") persist();
+      const hidden = document.visibilityState === "hidden";
+      audio.setHidden(hidden);
+      if (hidden) persist();
     };
     window.addEventListener("pagehide", persist);
     document.addEventListener("visibilitychange", onHide);
@@ -254,28 +269,44 @@ export function VillageGame() {
         return;
       }
       const option = menu.options[menu.sel];
+      const deny = (message: string) => {
+        audio.sfx("deny");
+        openMenu(building, message);
+      };
       if (option.id === "exit") {
+        audio.sfx("close");
         scene = { kind: "walk" };
       } else if (option.id === "work" && isJobId(building.id)) {
         const r = work(stats, building.id);
-        if (r.ok) scene = { kind: "work", job: building.id, building, elapsed: 0, next: r.stats };
-        else openMenu(building, r.message);
+        if (r.ok) {
+          audio.sfx("select");
+          scene = { kind: "work", job: building.id, building, elapsed: 0, next: r.stats };
+        } else {
+          deny(r.message);
+        }
       } else if (option.id === "recharge") {
+        audio.sfx("recharge");
         scene = { kind: "day", building, elapsed: 0, applied: false };
       } else if (option.id === "buy") {
         const r = buyScarf(stats);
         if (r.ok) {
           stats = r.stats;
           persist();
+          audio.sfx("buy");
           openMenu(building, "스카프를 샀어요! 정말 잘 어울려요.");
         } else {
-          openMenu(building, r.message);
+          deny(r.message);
         }
       }
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      audio.start();
+      if (e.code === "KeyM") {
+        if (!e.repeat) audio.toggleMute();
+        return;
+      }
       if (scene.kind === "title" || scene.kind === "confirm") {
         const accept = e.code === "Space" || e.code === "KeyE" || e.code === "Enter" || e.code === "NumpadEnter";
         const delta = e.code === "ArrowUp" || e.code === "KeyW" ? -1 : e.code === "ArrowDown" || e.code === "KeyS" ? 1 : 0;
@@ -283,13 +314,18 @@ export function VillageGame() {
         e.preventDefault();
         if (e.repeat) return;
         if (scene.kind === "title") {
-          if (delta !== 0 && saved) scene = { kind: "title", sel: (scene.sel + delta + 2) % 2 };
+          if (delta !== 0 && saved) {
+            audio.sfx("move");
+            scene = { kind: "title", sel: (scene.sel + delta + 2) % 2 };
+          }
           else if (accept) activateTitle(scene.sel);
         } else if (delta !== 0) {
+          audio.sfx("move");
           scene = { kind: "confirm", sel: (scene.sel + delta + 2) % 2 };
         } else if (accept) {
           activateConfirm(scene.sel);
         } else {
+          audio.sfx("close");
           scene = { kind: "title", sel: 0 };
         }
         return;
@@ -301,12 +337,22 @@ export function VillageGame() {
         if (scene.kind === "walk") {
           if (!confirm) return;
           const building = buildingAtDoor(player);
-          if (building) openMenu(building);
-          else if (nearNpc(player)) scene = { kind: "menu", title: NPC.name, body: NPC_GREETING, options: [], sel: 0, building: null };
+          if (building) {
+            audio.sfx("open");
+            openMenu(building);
+          } else if (nearNpc(player)) {
+            audio.sfx("open");
+            scene = { kind: "menu", title: NPC.name, body: NPC_GREETING, options: [], sel: 0, building: null };
+          }
         } else if (scene.kind === "menu") {
-          if (confirm && scene.options.length > 0) choose(scene);
-          else scene = { kind: "walk" };
+          if (confirm && scene.options.length > 0) {
+            choose(scene);
+          } else {
+            audio.sfx("close");
+            scene = { kind: "walk" };
+          }
         } else if (scene.kind === "result") {
+          audio.sfx("select");
           openMenu(scene.building, "수고했어요! 또 일해 볼까요?");
         }
         return;
@@ -321,6 +367,7 @@ export function VillageGame() {
       if (scene.kind === "menu" && !e.repeat && scene.options.length > 0) {
         const delta = e.code === "ArrowUp" || e.code === "KeyW" ? -1 : e.code === "ArrowDown" || e.code === "KeyS" ? 1 : 0;
         const n = scene.options.length;
+        if (delta !== 0) audio.sfx("move");
         scene = { ...scene, sel: (scene.sel + delta + n) % n };
       }
       pressed.add(e.code);
@@ -332,6 +379,7 @@ export function VillageGame() {
       if (process.env.NODE_ENV !== "production") player = (e as CustomEvent<Vec>).detail;
     };
     window.addEventListener("village:teleport", onTeleport);
+    if (process.env.NODE_ENV !== "production") (window as unknown as { __audio?: typeof audio }).__audio = audio;
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
@@ -369,6 +417,7 @@ export function VillageGame() {
 
       if (scene.kind === "title" || scene.kind === "confirm") {
         drawTitle(ctx, scale, scene.kind === "title" ? scene.sel : -1, saved !== null);
+        drawSpeaker(ctx, scale, audio.isMuted());
         if (scene.kind === "confirm") {
           drawDialog(ctx, scale, "새 게임", "처음부터 다시 시작할까요? 지금 진행은 사라져요", t, ["취소", "처음부터 시작"], scene.sel);
         }
@@ -402,6 +451,7 @@ export function VillageGame() {
         drawResult(ctx, scale, JOBS[scene.job].title, JOBS[scene.job].pay, JOBS[scene.job].drain, t, stats.scarf);
       }
       drawHud(ctx, scale, stats);
+      drawSpeaker(ctx, scale, audio.isMuted());
       if (scene.kind === "day") drawDayTransition(ctx, scale, stats.day, scene.elapsed / DAY_SECONDS);
     };
 
@@ -413,6 +463,7 @@ export function VillageGame() {
         if (elapsed >= WORK_SECONDS) {
           stats = scene.next;
           persist();
+          audio.sfx("pay");
           scene = { kind: "result", job: scene.job, building: scene.building, pay: JOBS[scene.job].pay, drain: JOBS[scene.job].drain };
         } else {
           scene = { ...scene, elapsed };
@@ -450,6 +501,8 @@ export function VillageGame() {
       canvas.removeEventListener("mousemove", onMouseMove);
       canvas.removeEventListener("click", onClick);
       window.removeEventListener("pagehide", persist);
+      window.removeEventListener("pointerdown", wake);
+      audio.dispose();
       document.removeEventListener("visibilitychange", onHide);
     };
   }, []);
