@@ -1,0 +1,595 @@
+// Procedural pixel art. Everything is drawn with integer fillRects at logical
+// resolution and later scaled up with smoothing disabled.
+
+import type { Building, Rect, Tree } from "@/lib/game/village";
+
+type Ctx = CanvasRenderingContext2D;
+
+export const C = {
+  outline: "#3d2b2e",
+  white: "#f6f1ea",
+  whiteShade: "#d9cfcb",
+  whiteDeep: "#b9aeb0",
+  screen: "#1c1a26",
+  screenShine: "#4a4762",
+  eye: "#9cf0ff",
+  hand: "#2b2731",
+  light: "#63d6ff",
+  wheel: "#4c4752",
+  shadow: "rgba(40, 30, 20, 0.28)",
+  grass: "#8fc35a",
+  grassDark: "#76ab48",
+  grassLight: "#a9d46c",
+  dirt: "#dcbc84",
+  dirtDark: "#c49d64",
+  dirtLight: "#ead2a0",
+  stone: "#d8cbb8",
+  stoneDark: "#b6a690",
+  wood: "#a8703f",
+  woodDark: "#7a4d2a",
+  woodLight: "#c99059",
+  windowLit: "#ffe08a",
+  windowFrame: "#6b4a33",
+};
+
+export function rect(ctx: Ctx, x: number, y: number, w: number, h: number, color: string) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+}
+
+/** Small seeded PRNG so the village looks the same on every load. */
+export function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// CLOiD
+// ---------------------------------------------------------------------------
+
+export type Facing = "down" | "up" | "left" | "right";
+export const CLOID_W = 18;
+export const CLOID_H = 28;
+
+type Part = [x: number, y: number, w: number, h: number, color: string];
+
+/**
+ * Draws parts with a shared 1px outline: every outlined part first paints an
+ * expanded dark rect, then all fills paint on top, so overlapping parts merge
+ * into one silhouette.
+ */
+function drawParts(ctx: Ctx, outlined: Part[], details: Part[]) {
+  for (const [x, y, w, h] of outlined) rect(ctx, x - 1, y - 1, w + 2, h + 2, C.outline);
+  for (const [x, y, w, h, c] of outlined) rect(ctx, x, y, w, h, c);
+  for (const [x, y, w, h, c] of details) rect(ctx, x, y, w, h, c);
+}
+
+function cloidFront(ctx: Ctx, frame: number, back: boolean) {
+  const b = frame; // upper body bob while rolling
+  const outlined: Part[] = [
+    // wheels peek out under the platform corners
+    [2, 23, 3, 3, C.wheel],
+    [13, 23, 3, 3, C.wheel],
+    // rounded wheel platform
+    [3, 20, 12, 5, C.white],
+    [2, 21, 14, 3, C.white],
+    // waist column
+    [8, 16 + b, 2, 4, C.white],
+    // arms hang apart from the torso: shoulder, upper arm, forearm, black hand
+    [2, 10 + b, 3, 2, C.white],
+    [13, 10 + b, 3, 2, C.white],
+    [1, 12 + b, 2, 3, C.white],
+    [15, 12 + b, 2, 3, C.white],
+    [1, 15 + b, 2, 2, C.white],
+    [15, 15 + b, 2, 2, C.white],
+    [1, 17 + b, 2, 2, C.hand],
+    [15, 17 + b, 2, 2, C.hand],
+    // torso
+    [6, 10 + b, 6, 6, C.white],
+    // head (rounded by trimming corners below)
+    [2, 1 + b, 14, 7, C.white],
+  ];
+  const details: Part[] = [
+    [2, 24, 14, 1, C.whiteShade],
+    [3, 25 - 1, 12, 1, C.whiteShade],
+    [1, 14 + b, 2, 1, C.whiteShade],
+    [15, 14 + b, 2, 1, C.whiteShade],
+    [11, 11 + b, 1, 5, C.whiteShade],
+    [2, 7 + b, 14, 1, C.whiteShade],
+    [3, 25, 1, 1, C.whiteDeep],
+    [14, 25, 1, 1, C.whiteDeep],
+  ];
+  if (back) {
+    details.push([4, 2 + b, 10, 1, "#ffffff"], [5, 4 + b, 8, 1, C.whiteShade], [8, 22, 2, 1, C.light]);
+  } else {
+    details.push(
+      // black display face with happy ^ ^ eyes
+      [3, 2 + b, 12, 5, C.screen],
+      [4, 2 + b, 3, 1, C.screenShine],
+      [5, 4 + b, 1, 1, C.eye],
+      [6, 3 + b, 1, 1, C.eye],
+      [7, 4 + b, 1, 1, C.eye],
+      [10, 4 + b, 1, 1, C.eye],
+      [11, 3 + b, 1, 1, C.eye],
+      [12, 4 + b, 1, 1, C.eye],
+      // chest slot and camera
+      [8, 11 + b, 2, 1, C.whiteDeep],
+      [8, 13 + b, 2, 2, C.screen],
+      // headlight strip
+      [6, 22, 6, 1, C.light],
+    );
+  }
+  drawParts(ctx, outlined, details);
+  // knock out head corners so the head reads as a rounded capsule
+  for (const [x, y] of [[1, 0], [16, 0], [1, 8], [16, 8]]) ctx.clearRect(x, y + b, 1, 1);
+}
+
+/** Facing right; the left view mirrors it. */
+function cloidSide(ctx: Ctx, frame: number) {
+  const b = frame;
+  const body: Part[] = [
+    [9, 22, 5, 5, C.wheel],
+    [3, 20, 12, 5, C.white],
+    [2, 21, 14, 3, C.white],
+    [8, 16 + b, 2, 4, C.white],
+    [5, 10 + b, 6, 6, C.white],
+    [3, 1 + b, 13, 7, C.white],
+  ];
+  const bodyDetails: Part[] = [
+    [2, 23, 14, 1, C.whiteShade],
+    [10, 24, 3, 1, frame ? C.whiteDeep : C.wheel],
+    [15, 22, 1, 1, C.light],
+    [10, 2 + b, 6, 5, C.screen],
+    [11, 2 + b, 2, 1, C.screenShine],
+    [12, 4 + b, 1, 1, C.eye],
+    [13, 3 + b, 1, 1, C.eye],
+    [14, 4 + b, 1, 1, C.eye],
+    [3, 7 + b, 13, 1, C.whiteShade],
+    [5, 15 + b, 6, 1, C.whiteShade],
+  ];
+  drawParts(ctx, body, bodyDetails);
+  for (const [x, y] of [[2, 0], [16, 0], [2, 8], [16, 8]]) ctx.clearRect(x, y + b, 1, 1);
+  // near arm drawn over the torso with its own outline, swinging while rolling
+  const swing = frame;
+  const arm: Part[] = [
+    [8, 10 + b, 3, 3, C.white],
+    [9 + swing, 13 + b, 2, 3, C.white],
+    [9 + swing, 16 + b, 2, 1, C.white],
+    [10 + swing, 17 + b, 2, 2, C.hand],
+  ];
+  drawParts(ctx, arm, [[9 + swing, 15 + b, 2, 1, C.whiteShade]]);
+}
+
+const cloidCache = new Map<string, HTMLCanvasElement>();
+
+export function cloidSprite(facing: Facing, frame: number) {
+  const key = `${facing}-${frame}`;
+  let sprite = cloidCache.get(key);
+  if (sprite) return sprite;
+  sprite = document.createElement("canvas");
+  sprite.width = CLOID_W;
+  sprite.height = CLOID_H;
+  const ctx = sprite.getContext("2d")!;
+  if (facing === "down") cloidFront(ctx, frame, false);
+  else if (facing === "up") cloidFront(ctx, frame, true);
+  else {
+    if (facing === "left") {
+      ctx.translate(CLOID_W, 0);
+      ctx.scale(-1, 1);
+    }
+    cloidSide(ctx, frame);
+  }
+  cloidCache.set(key, sprite);
+  return sprite;
+}
+
+// ---------------------------------------------------------------------------
+// Ground
+// ---------------------------------------------------------------------------
+
+export function drawGrass(ctx: Ctx, w: number, h: number, rand: () => number) {
+  rect(ctx, 0, 0, w, h, C.grass);
+  for (let i = 0; i < (w * h) / 40; i++) {
+    const x = Math.floor(rand() * w);
+    const y = Math.floor(rand() * h);
+    const r = rand();
+    if (r < 0.45) {
+      // grass tuft: little "v"
+      rect(ctx, x, y, 1, 2, C.grassDark);
+      rect(ctx, x + 2, y, 1, 2, C.grassDark);
+      rect(ctx, x + 1, y + 1, 1, 2, C.grassDark);
+    } else if (r < 0.8) {
+      rect(ctx, x, y, 1, 1, C.grassLight);
+    } else {
+      rect(ctx, x, y, 2, 1, C.grassDark);
+    }
+  }
+}
+
+/** Pebble speckles over an already-filled dirt area. */
+export function drawDirt(ctx: Ctx, r: Rect, rand: () => number) {
+  for (let i = 0; i < (r.w * r.h) / 30; i++) {
+    const x = r.x + Math.floor(rand() * r.w);
+    const y = r.y + Math.floor(rand() * r.h);
+    rect(ctx, x, y, 1, 1, rand() < 0.6 ? C.dirtDark : C.dirtLight);
+  }
+}
+
+/** Darker soft edge where a dirt path meets grass. */
+export function drawPathEdge(ctx: Ctx, r: Rect) {
+  ctx.fillStyle = C.dirtDark;
+  ctx.fillRect(r.x, r.y, r.w, 1);
+  ctx.fillRect(r.x, r.y + r.h - 1, r.w, 1);
+  ctx.fillRect(r.x, r.y, 1, r.h);
+  ctx.fillRect(r.x + r.w - 1, r.y, 1, r.h);
+}
+
+export function drawPlaza(ctx: Ctx, cx: number, cy: number, radius: number) {
+  for (let y = -radius; y <= radius; y++) {
+    for (let x = -radius; x <= radius; x++) {
+      const d = Math.hypot(x, y);
+      if (d > radius) continue;
+      const px = cx + x;
+      const py = cy + y;
+      let color = C.stone;
+      if (d > radius - 2) color = C.stoneDark;
+      else {
+        // cobble grout pattern: concentric rings and staggered radial joints
+        const ring = Math.floor(d / 7);
+        const angle = Math.atan2(y, x);
+        const seg = Math.floor(((angle + Math.PI) / (Math.PI * 2)) * (8 + ring * 6) + ring * 0.5);
+        const ringEdge = d % 7 < 1;
+        const segEdge = Math.abs((((angle + Math.PI) / (Math.PI * 2)) * (8 + ring * 6) + ring * 0.5) - seg) < 0.08 + 0.4 / Math.max(d, 1);
+        if (ringEdge || segEdge) color = C.stoneDark;
+        else if ((seg + ring) % 3 === 0) color = "#e2d6c4";
+      }
+      rect(ctx, px, py, 1, 1, color);
+    }
+  }
+}
+
+const FLOWER_COLORS = ["#ffffff", "#ffd6e8", "#ff9ec4", "#ffe066", "#c9a7ff", "#ff8a80"];
+
+export function drawFlower(ctx: Ctx, x: number, y: number, rand: () => number) {
+  const c = FLOWER_COLORS[Math.floor(rand() * FLOWER_COLORS.length)];
+  rect(ctx, x, y + 2, 1, 2, C.grassDark);
+  rect(ctx, x - 1, y, 3, 1, c);
+  rect(ctx, x, y - 1, 1, 3, c);
+  rect(ctx, x, y, 1, 1, "#f5b942");
+}
+
+export function drawGarden(ctx: Ctx, r: Rect) {
+  rect(ctx, r.x, r.y, r.w, r.h, "#8a5a3b");
+  for (let row = 0; row < 4; row++) {
+    const y = r.y + 4 + row * 12;
+    rect(ctx, r.x + 2, y + 5, r.w - 4, 2, "#6e4630");
+    for (let x = r.x + 5; x < r.x + r.w - 4; x += 8) {
+      if (row % 2 === 0) {
+        // cabbage
+        rect(ctx, x - 2, y, 5, 4, "#5fae4e");
+        rect(ctx, x - 1, y + 1, 3, 2, "#8fd46e");
+      } else {
+        // carrot tops
+        rect(ctx, x, y, 1, 3, "#4f9a3e");
+        rect(ctx, x - 1, y + 1, 3, 1, "#6dbb4f");
+        rect(ctx, x, y + 3, 1, 1, "#f08a3c");
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Props
+// ---------------------------------------------------------------------------
+
+export function drawTree(ctx: Ctx, t: Tree) {
+  const { x, y } = t;
+  const blossom = t.kind === "blossom";
+  const base = blossom ? "#f4a6c4" : "#4f9a46";
+  const dark = blossom ? "#d97aa3" : "#3c7d3a";
+  const light = blossom ? "#ffd3e3" : "#79c35e";
+  // shadow
+  ctx.fillStyle = C.shadow;
+  ctx.fillRect(x + 2, y + 21, 12, 3);
+  // trunk
+  rect(ctx, x + 6, y + 14, 4, 9, C.outline);
+  rect(ctx, x + 7, y + 14, 2, 8, C.woodDark);
+  // canopy: layered blobs
+  rect(ctx, x + 3, y, 10, 1, C.outline);
+  rect(ctx, x + 1, y + 1, 14, 1, C.outline);
+  rect(ctx, x, y + 2, 16, 12, C.outline);
+  rect(ctx, x + 1, y + 14, 14, 1, C.outline);
+  rect(ctx, x + 3, y + 15, 10, 1, C.outline);
+  rect(ctx, x + 3, y + 1, 10, 1, base);
+  rect(ctx, x + 1, y + 2, 14, 12, base);
+  rect(ctx, x + 3, y + 14, 10, 1, dark);
+  rect(ctx, x + 1, y + 10, 14, 4, dark);
+  rect(ctx, x + 3, y + 3, 5, 3, light);
+  rect(ctx, x + 9, y + 6, 3, 2, light);
+  rect(ctx, x + 5, y + 8, 2, 1, dark);
+  rect(ctx, x + 11, y + 3, 2, 1, dark);
+  if (blossom) {
+    rect(ctx, x + 4, y + 11, 1, 1, "#ffffff");
+    rect(ctx, x + 10, y + 9, 1, 1, "#ffffff");
+    rect(ctx, x + 7, y + 4, 1, 1, "#ffffff");
+  } else {
+    rect(ctx, x + 4, y + 11, 1, 1, "#e85d5d");
+    rect(ctx, x + 11, y + 10, 1, 1, "#e85d5d");
+  }
+}
+
+export function drawFence(ctx: Ctx, r: Rect) {
+  // rails
+  rect(ctx, r.x, r.y + 1, r.w, 4, C.outline);
+  rect(ctx, r.x, r.y + 2, r.w, 1, C.woodLight);
+  rect(ctx, r.x, r.y + 4, r.w, 1, C.wood);
+  // posts
+  for (let x = r.x; x < r.x + r.w; x += 8) {
+    rect(ctx, x, r.y - 3, 4, r.h + 3, C.outline);
+    rect(ctx, x + 1, r.y - 2, 2, r.h + 1, C.woodLight);
+    rect(ctx, x + 1, r.y + r.h - 2, 2, 1, C.woodDark);
+  }
+}
+
+export function drawLamp(ctx: Ctx, x: number, y: number) {
+  ctx.fillStyle = C.shadow;
+  ctx.fillRect(x - 2, y - 1, 6, 2);
+  rect(ctx, x, y - 18, 2, 18, "#3a3540");
+  rect(ctx, x - 2, y - 24, 6, 7, "#3a3540");
+  rect(ctx, x - 1, y - 23, 4, 5, C.windowLit);
+  rect(ctx, x - 1, y - 23, 1, 2, "#fff6cf");
+  rect(ctx, x - 1, y - 2, 4, 2, "#3a3540");
+}
+
+export function drawBench(ctx: Ctx, x: number, y: number) {
+  rect(ctx, x, y, 16, 3, C.outline);
+  rect(ctx, x + 1, y + 1, 14, 1, C.woodLight);
+  rect(ctx, x, y + 4, 16, 3, C.outline);
+  rect(ctx, x + 1, y + 5, 14, 1, C.wood);
+  rect(ctx, x + 1, y + 7, 2, 3, C.outline);
+  rect(ctx, x + 13, y + 7, 2, 3, C.outline);
+}
+
+// ---------------------------------------------------------------------------
+// Buildings. Each draws into its own footprint (b.x, b.y, b.w, b.h).
+// ---------------------------------------------------------------------------
+
+function windowAt(ctx: Ctx, x: number, y: number, w = 10, h = 9) {
+  rect(ctx, x - 1, y - 1, w + 2, h + 2, C.windowFrame);
+  rect(ctx, x, y, w, h, C.windowLit);
+  rect(ctx, x + Math.floor(w / 2), y, 1, h, C.windowFrame);
+  rect(ctx, x, y + Math.floor(h / 2), w, 1, C.windowFrame);
+  rect(ctx, x + 1, y + 1, 2, 2, "#fff6cf");
+  rect(ctx, x - 2, y + h + 1, w + 4, 2, C.woodDark);
+}
+
+function doorAt(ctx: Ctx, cx: number, bottom: number, color = C.wood) {
+  const x = cx - 6;
+  const y = bottom - 18;
+  rect(ctx, x - 1, y - 1, 14, 19, C.outline);
+  rect(ctx, x, y, 12, 18, color);
+  rect(ctx, x + 1, y + 1, 10, 1, C.woodLight);
+  rect(ctx, x + 5, y + 1, 1, 17, C.woodDark);
+  rect(ctx, x + 8, y + 9, 2, 2, "#f5c542");
+  rect(ctx, x - 3, bottom, 18, 2, C.stoneDark);
+}
+
+function shingles(ctx: Ctx, r: Rect, base: string, dark: string, light: string) {
+  rect(ctx, r.x, r.y, r.w, r.h, base);
+  for (let y = r.y + 3; y < r.y + r.h; y += 4) {
+    rect(ctx, r.x, y, r.w, 1, dark);
+    const off = ((y - r.y) / 4) % 2 === 0 ? 0 : 4;
+    for (let x = r.x + off; x < r.x + r.w; x += 8) rect(ctx, x, y - 3, 1, 3, dark);
+  }
+  rect(ctx, r.x, r.y, r.w, 1, light);
+}
+
+function awning(ctx: Ctx, x: number, y: number, w: number, a: string, b: string) {
+  rect(ctx, x - 1, y - 1, w + 2, 8, C.outline);
+  for (let i = 0; i < w; i += 4) rect(ctx, x + i, y, 4, 6, (i / 4) % 2 === 0 ? a : b);
+  // scalloped edge
+  for (let i = 0; i < w; i += 4) {
+    rect(ctx, x + i, y + 6, 4, 1, (i / 4) % 2 === 0 ? a : b);
+    rect(ctx, x + i + 1, y + 7, 2, 1, C.outline);
+  }
+}
+
+function pitchedHouse(
+  ctx: Ctx,
+  b: Rect,
+  roofH: number,
+  wall: string,
+  wallShade: string,
+  roof: [string, string, string],
+) {
+  const wallTop = b.y + roofH - 4;
+  // wall
+  rect(ctx, b.x + 3, wallTop, b.w - 6, b.y + b.h - wallTop, C.outline);
+  rect(ctx, b.x + 4, wallTop, b.w - 8, b.y + b.h - wallTop - 1, wall);
+  rect(ctx, b.x + 4, b.y + b.h - 4, b.w - 8, 3, wallShade);
+  // roof: stepped trapezoid with overhang
+  for (let i = 0; i < roofH; i++) {
+    const inset = Math.max(0, Math.floor((roofH - i) / 2) - 2);
+    rect(ctx, b.x + inset, b.y + i, b.w - inset * 2, 1, C.outline);
+  }
+  for (let i = 1; i < roofH - 1; i++) {
+    const inset = Math.max(0, Math.floor((roofH - i) / 2) - 2) + 1;
+    const row: Rect = { x: b.x + inset, y: b.y + i, w: b.w - inset * 2, h: 1 };
+    shingles(ctx, row, roof[0], roof[0], roof[2]);
+  }
+  shingles(ctx, { x: b.x + 2, y: b.y + 6, w: b.w - 4, h: roofH - 7 }, roof[0], roof[1], roof[2]);
+  rect(ctx, b.x + 1, b.y + roofH - 1, b.w - 2, 1, roof[1]);
+}
+
+function drawDome(ctx: Ctx, b: Building) {
+  const { x, y, w, h } = b;
+  // rounded white capsule house, like CLOiD's head
+  const top = y + 6;
+  const insetAt = (i: number) => Math.round(12 - Math.sqrt(144 - (12 - i) * (12 - i)));
+  for (let i = 0; i < 12; i++) rect(ctx, x + insetAt(i), top + i, w - insetAt(i) * 2, 1, C.outline);
+  for (let i = 1; i < 12; i++) {
+    const inset = Math.max(insetAt(i), insetAt(i - 1)) + 1;
+    rect(ctx, x + inset, top + i, w - inset * 2, 1, C.white);
+  }
+  rect(ctx, x, top + 12, w, y + h - top - 12, C.outline);
+  rect(ctx, x + 1, top + 12, w - 2, y + h - top - 13, C.white);
+  rect(ctx, x + 1, y + h - 5, w - 2, 4, C.whiteShade);
+  rect(ctx, x + 6, top + 3, w - 30, 2, "#ffffff");
+  // cyan light strip
+  rect(ctx, x + 4, y + h - 10, w - 8, 1, C.light);
+  // solar panel on roof
+  rect(ctx, x + w - 30, y, 18, 8, C.outline);
+  rect(ctx, x + w - 29, y + 1, 16, 6, "#3e5f9e");
+  rect(ctx, x + w - 29, y + 3, 16, 1, "#6c8fd1");
+  rect(ctx, x + w - 22, y + 1, 1, 6, "#6c8fd1");
+  // antenna
+  rect(ctx, x + 18, y - 2, 1, 9, C.outline);
+  rect(ctx, x + 16, y - 4, 5, 3, C.outline);
+  rect(ctx, x + 17, y - 3, 3, 1, "#ff7a7a");
+  // round windows (display-like)
+  for (const wx of [x + 10, x + w - 24]) {
+    rect(ctx, wx - 1, y + 25, 16, 11, C.outline);
+    rect(ctx, wx, y + 26, 14, 9, C.screen);
+    rect(ctx, wx + 3, y + 29, 2, 2, C.windowLit);
+    rect(ctx, wx + 9, y + 29, 2, 2, C.windowLit);
+    rect(ctx, wx + 1, y + 26, 3, 1, C.screenShine);
+  }
+  doorAt(ctx, x + w / 2, y + h - 1, "#7d93b8");
+}
+
+function drawCottage(ctx: Ctx, b: Building) {
+  pitchedHouse(ctx, b, 30, "#f3e2c4", "#dcc5a1", ["#5d5672", "#463f5a", "#7a7392"]);
+  const { x, y, w, h } = b;
+  // chimney
+  rect(ctx, x + w - 22, y - 4, 9, 12, C.outline);
+  rect(ctx, x + w - 21, y - 3, 7, 10, "#b5644b");
+  rect(ctx, x + w - 21, y - 3, 7, 1, "#d07a5f");
+  // timber frame
+  rect(ctx, x + 4, y + 26, w - 8, 2, C.woodDark);
+  windowAt(ctx, x + 10, y + 36);
+  windowAt(ctx, x + w - 20, y + 36);
+  doorAt(ctx, x + w / 2, y + h - 1);
+  // flower boxes
+  rect(ctx, x + 9, y + 48, 12, 2, "#ff9ec4");
+  rect(ctx, x + w - 21, y + 48, 12, 2, "#ffe066");
+}
+
+function drawToast(ctx: Ctx, b: Building) {
+  pitchedHouse(ctx, b, 32, "#f7e7c9", "#e2cba5", ["#a8643c", "#844a2b", "#c8825a"]);
+  const { x, y, w, h } = b;
+  // toast mascot on the roof
+  const tx = x + w / 2 - 9;
+  const ty = y - 8;
+  rect(ctx, tx, ty + 2, 18, 14, C.outline);
+  rect(ctx, tx + 2, ty, 14, 3, C.outline);
+  rect(ctx, tx + 1, ty + 3, 16, 12, "#e5a85a");
+  rect(ctx, tx + 3, ty + 1, 12, 3, "#e5a85a");
+  rect(ctx, tx + 3, ty + 4, 12, 10, "#fbe3b0");
+  rect(ctx, tx + 6, ty + 8, 1, 2, C.outline);
+  rect(ctx, tx + 11, ty + 8, 1, 2, C.outline);
+  rect(ctx, tx + 8, ty + 11, 2, 1, C.outline);
+  rect(ctx, tx + 4, ty + 10, 2, 1, "#ff9ec4");
+  rect(ctx, tx + 12, ty + 10, 2, 1, "#ff9ec4");
+  awning(ctx, x + 6, y + 34, w - 12, "#e2574c", "#fff4ec");
+  windowAt(ctx, x + 10, y + 46, 14, 10);
+  doorAt(ctx, x + w - 20, y + h - 1);
+}
+
+function drawScarf(ctx: Ctx, b: Building) {
+  pitchedHouse(ctx, b, 32, "#f4ead8", "#ddd0ba", ["#6f6a7e", "#55506a", "#8d88a0"]);
+  const { x, y, w, h } = b;
+  // scarf draped over the roof edge
+  rect(ctx, x + 18, y + 4, 44, 6, C.outline);
+  rect(ctx, x + 19, y + 5, 42, 4, "#b77fd6");
+  rect(ctx, x + 19, y + 7, 42, 1, "#9a5fbf");
+  rect(ctx, x + 56, y + 9, 7, 18, C.outline);
+  rect(ctx, x + 57, y + 9, 5, 16, "#b77fd6");
+  rect(ctx, x + 57, y + 25, 1, 2, "#d9b3ee");
+  rect(ctx, x + 59, y + 25, 1, 2, "#d9b3ee");
+  rect(ctx, x + 61, y + 25, 1, 2, "#d9b3ee");
+  awning(ctx, x + 6, y + 34, w - 12, "#c9a0e6", "#fbf4ff");
+  windowAt(ctx, x + 12, y + 46, 16, 10);
+  windowAt(ctx, x + w - 30, y + 46, 16, 10);
+  doorAt(ctx, x + w / 2, y + h - 1);
+}
+
+function drawFactory(ctx: Ctx, b: Building) {
+  const { x, y, w, h } = b;
+  // chimney
+  rect(ctx, x + w - 34, y - 14, 12, 26, C.outline);
+  rect(ctx, x + w - 33, y - 13, 10, 24, "#e8e3df");
+  rect(ctx, x + w - 33, y - 9, 10, 2, "#e2574c");
+  // sawtooth roof
+  rect(ctx, x, y + 6, w, 14, C.outline);
+  for (let i = 0; i < w - 2; i += 26) {
+    const sw = Math.min(26, w - 2 - i);
+    rect(ctx, x + 1 + i, y + 8, sw, 11, "#8d93a3");
+    rect(ctx, x + 1 + i, y + 8, sw - 8, 4, "#b8c7e0");
+    rect(ctx, x + 1 + i, y + 8, sw, 1, "#a9afbd");
+  }
+  // body
+  rect(ctx, x, y + 19, w, h - 19, C.outline);
+  rect(ctx, x + 1, y + 20, w - 2, h - 21, "#efebe6");
+  rect(ctx, x + 1, y + h - 5, w - 2, 4, "#d4cec8");
+  rect(ctx, x + 1, y + 20, w - 2, 2, "#d4cec8");
+  // LG logo: red circle with a simple white mark
+  const lx = x + 18;
+  const ly = y + 26;
+  rect(ctx, lx + 3, ly, 10, 16, "#c8102e");
+  rect(ctx, lx, ly + 3, 16, 10, "#c8102e");
+  rect(ctx, lx + 1, ly + 1, 14, 14, "#c8102e");
+  rect(ctx, lx + 5, ly + 4, 2, 2, "#ffffff");
+  rect(ctx, lx + 8, ly + 3, 2, 8, "#ffffff");
+  rect(ctx, lx + 8, ly + 10, 4, 2, "#ffffff");
+  // window band
+  for (let wx = x + 44; wx < x + w - 50; wx += 18) windowAt(ctx, wx, y + 30, 12, 10);
+  // glass entrance
+  const ex = x + w / 2 - 10;
+  rect(ctx, ex - 1, y + h - 26, 22, 25, C.outline);
+  rect(ctx, ex, y + h - 25, 20, 24, "#9fc6de");
+  rect(ctx, ex + 10, y + h - 25, 1, 24, C.outline);
+  rect(ctx, ex + 2, y + h - 23, 3, 8, "#d8eef8");
+  rect(ctx, ex - 3, y + h - 1, 26, 2, C.stoneDark);
+  // garage door
+  const gx = x + w - 40;
+  rect(ctx, gx - 1, y + h - 24, 32, 23, C.outline);
+  rect(ctx, gx, y + h - 23, 30, 22, "#9da3b0");
+  for (let gy = y + h - 20; gy < y + h - 1; gy += 4) rect(ctx, gx, gy, 30, 1, "#7f8593");
+  // crates
+  rect(ctx, x + 6, y + h - 12, 12, 11, C.outline);
+  rect(ctx, x + 7, y + h - 11, 10, 9, C.woodLight);
+  rect(ctx, x + 7, y + h - 7, 10, 1, C.woodDark);
+}
+
+const BUILDING_ART: Record<Building["style"], (ctx: Ctx, b: Building) => void> = {
+  dome: drawDome,
+  cottage: drawCottage,
+  toast: drawToast,
+  scarf: drawScarf,
+  factory: drawFactory,
+};
+
+export function drawBuilding(ctx: Ctx, b: Building) {
+  // ground shadow on the right and bottom
+  ctx.fillStyle = C.shadow;
+  ctx.fillRect(b.x + 4, b.y + b.h, b.w, 3);
+  BUILDING_ART[b.style](ctx, b);
+}
+
+export function drawSmoke(ctx: Ctx, x: number, y: number, t: number) {
+  for (let i = 0; i < 3; i++) {
+    const phase = (t * 0.5 + i / 3) % 1;
+    const px = Math.round(x + Math.sin(phase * 5 + i) * 3 + phase * 6);
+    const py = Math.round(y - phase * 22);
+    const s = 3 + Math.round(phase * 3);
+    ctx.globalAlpha = 0.85 * (1 - phase);
+    rect(ctx, px, py, s, s, "#ffffff");
+    ctx.globalAlpha = 1;
+  }
+}

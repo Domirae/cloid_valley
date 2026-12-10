@@ -1,0 +1,88 @@
+export type Rect = { x: number; y: number; w: number; h: number };
+
+export type BuildingStyle = "dome" | "cottage" | "toast" | "scarf" | "factory";
+
+export type Building = Rect & {
+  id: string;
+  name: string;
+  style: BuildingStyle;
+};
+
+export const TILE = 16;
+export const MAP_WIDTH = 40 * TILE;
+export const MAP_HEIGHT = 26 * TILE;
+
+// Main roads cross at the village plaza.
+export const ROAD_H: Rect = { x: 0, y: 192, w: MAP_WIDTH, h: 32 };
+export const ROAD_V: Rect = { x: 304, y: 0, w: 32, h: MAP_HEIGHT };
+export const PLAZA = { cx: 320, cy: 208, r: 44 };
+
+export const buildings: Building[] = [
+  { id: "cloid-home", name: "클로이드의 집", style: "dome", x: 48, y: 56, w: 80, h: 56 },
+  { id: "resident-home", name: "주민의 집", style: "cottage", x: 48, y: 264, w: 80, h: 64 },
+  { id: "toast-shop", name: "토스트 가게", style: "toast", x: 208, y: 48, w: 80, h: 72 },
+  { id: "scarf-shop", name: "스카프 가게", style: "scarf", x: 448, y: 256, w: 96, h: 72 },
+  { id: "lg-factory", name: "LG 공장", style: "factory", x: 424, y: 32, w: 160, h: 88 },
+];
+
+/** Door center (bottom middle) of a building, where its path meets the facade. */
+export function doorOf(b: Building) {
+  return { x: b.x + b.w / 2, y: b.y + b.h };
+}
+
+export type Tree = { x: number; y: number; kind: "round" | "blossom" };
+
+export const TREE_W = 16;
+export const TREE_H = 24;
+
+export const trees: Tree[] = [
+  { x: 160, y: 120, kind: "round" },
+  { x: 150, y: 2, kind: "blossom" },
+  { x: 176, y: 14, kind: "round" },
+  { x: 360, y: 4, kind: "round" },
+  { x: 384, y: 22, kind: "blossom" },
+  { x: 612, y: 4, kind: "round" },
+  { x: 6, y: 130, kind: "round" },
+  { x: 8, y: 160, kind: "blossom" },
+  { x: 4, y: 336, kind: "round" },
+  { x: 10, y: 380, kind: "blossom" },
+  { x: 60, y: 388, kind: "round" },
+  { x: 120, y: 384, kind: "round" },
+  { x: 230, y: 388, kind: "blossom" },
+  { x: 384, y: 386, kind: "round" },
+  { x: 420, y: 390, kind: "round" },
+  { x: 560, y: 388, kind: "blossom" },
+  { x: 604, y: 380, kind: "round" },
+  { x: 616, y: 150, kind: "blossom" },
+  { x: 612, y: 300, kind: "round" },
+  { x: 380, y: 300, kind: "round" },
+  { x: 260, y: 312, kind: "blossom" },
+  { x: 556, y: 140, kind: "round" },
+  { x: 250, y: 140, kind: "round" },
+];
+
+export function trunkOf(t: Tree): Rect {
+  return { x: t.x + 5, y: t.y + 17, w: 6, h: 6 };
+}
+
+export const fences: Rect[] = [
+  { x: 150, y: 256, w: 72, h: 6 },
+  { x: 150, y: 330, w: 72, h: 6 },
+  { x: 432, y: 132, w: 64, h: 6 },
+  { x: 528, y: 132, w: 64, h: 6 },
+];
+
+/** Vegetable garden inside the fenced patch near the resident home. */
+export const GARDEN: Rect = { x: 156, y: 270, w: 60, h: 52 };
+
+export const PLAYER_START = { x: 320, y: 214 };
+
+export const solids: Rect[] = [...buildings, ...trees.map(trunkOf), ...fences];
+
+export function intersects(a: Rect, b: Rect) {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+export function overlapsSolid(box: Rect) {
+  return solids.some((s) => intersects(box, s));
+}
