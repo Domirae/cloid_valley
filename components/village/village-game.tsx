@@ -26,6 +26,7 @@ import { ACHIEVEMENTS, newlyUnlocked } from "@/lib/game/achievements";
 import { NEW_SOCIAL, MAX_AFFINITY, talk, type Social } from "@/lib/game/favors";
 import { buyItem, itemById, unowned } from "@/lib/game/shop";
 import { NEW_UPGRADES, buyUpgrade, speedFactor, type Upgrades } from "@/lib/game/upgrades";
+import { tintCss, tintOf } from "@/lib/game/daylight";
 import { createAudio } from "@/lib/game/audio";
 import { OPENING_SCENES, OPENING_START, pressOpening, stepOpening, type OpeningState } from "@/lib/game/opening";
 import { OPENING_IMAGES, SKIP_BUTTON, drawOpeningBackdrop, drawOpeningOverlay, type OpeningImages } from "@/lib/game/opening-art";
@@ -36,7 +37,7 @@ import { directionFromKeys, isMovementKey, playerBox, step, type Vec } from "@/l
 import { buildRoom } from "@/lib/game/room-art";
 import { ROOM_H, ROOM_START, ROOM_W, TABLE, nearSpot, onDoorMat } from "@/lib/game/room";
 import { NEW_GAME, clearSave, loadSave, worldOf, writeSave, type Place, type SaveData } from "@/lib/game/save";
-import { SETTINGS_ROWS, TITLE_BUTTONS, UI_FONT, drawSettings, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBook, drawBubble, drawDayTransition, drawDialog, drawFade, drawHud, drawResult, drawSpeaker, drawToast, drawWorkScene } from "@/lib/game/ui";
+import { SETTINGS_ROWS, TITLE_BUTTONS, UI_FONT, drawSettings, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBook, drawBubble, drawDayTransition, drawDialog, drawFade, drawHud, drawResult, drawSpeaker, drawToast, preloadPortraits, drawWorkScene } from "@/lib/game/ui";
 import {
   GARDEN,
   HOST_OF,
@@ -219,6 +220,7 @@ export function VillageGame() {
     /** 주민마다 이번 방문에서 말을 건 횟수. 저장하지 않는다. */
     const talkCount = new Map<string, number>();
 
+    preloadPortraits();
     const audio = createAudio();
     // 첫 입력 뒤에야 소리를 시작한다. 그 전에는 AudioContext를 만들지 않는다.
     const wake = () => audio.start();
@@ -565,6 +567,8 @@ export function VillageGame() {
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
 
+    /** 화면 색에 쓰는 배터리 값. 실제 값을 따라 천천히 움직여 색이 부드럽게 바뀐다. */
+    let shownBattery = stats.battery;
     let moving = false;
     let animTime = 0;
     let last = performance.now();
@@ -628,6 +632,11 @@ export function VillageGame() {
         for (const s of SMOKE_FROM) drawSmoke(fctx, s.x, s.y, t / 1000);
       }
 
+      if (!inRoom) {
+        fctx.setTransform(1, 0, 0, 1, 0, 0);
+        fctx.fillStyle = tintCss(tintOf(shownBattery));
+        fctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      }
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
 
@@ -681,6 +690,7 @@ export function VillageGame() {
     const tick = (t: number) => {
       const dt = Math.min((t - last) / 1000, 0.05);
       last = t;
+      shownBattery += (stats.battery - shownBattery) * Math.min(1, dt * 3);
       if (toasts.length > 0) {
         if (toasts[0].age === 0) audio.sfx("buy");
         toasts[0].age += dt;

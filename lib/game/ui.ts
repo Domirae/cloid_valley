@@ -1,4 +1,4 @@
-import { C, CLOID_H, CLOID_W, PORTRAIT, cloidSprite, portraitOf, type CloidLook } from "@/lib/game/art";
+import { C, CLOID_H, CLOID_W, cloidSprite, portraitOf, type CloidLook } from "@/lib/game/art";
 import type { NpcLook } from "@/lib/game/village";
 import { BATTERY_COLORS, batteryTone } from "@/lib/game/interaction";
 import type { JobId } from "@/lib/game/loop";
@@ -91,19 +91,49 @@ export function drawBubble(ctx: Ctx, s: number, text: string, headX: number, hea
   boardText(ctx, s, text, x + w / 2, y + 6);
 }
 
-/** 화면 아래 대화창. 선택지가 있으면 목록을 그리고 선택 중인 줄에 표시한다. */
+/** 이미지 포트레이트가 있는 주민. 나머지는 코드로 그린 얼굴을 쓴다. */
+const PORTRAIT_IMAGES: Partial<Record<NpcLook, string>> = {
+  "toast-owner": "/char/toast.png",
+  "scarf-owner": "/char/scarf.png",
+};
+
+const portraitImages = new Map<NpcLook, HTMLImageElement>();
+
+/** 이미지 포트레이트를 미리 불러온다. 불러오기 전에는 코드로 그린 얼굴이 나온다. */
+export function preloadPortraits() {
+  for (const [look, src] of Object.entries(PORTRAIT_IMAGES) as [NpcLook, string][]) {
+    if (portraitImages.has(look)) continue;
+    const img = new Image();
+    img.src = src;
+    portraitImages.set(look, img);
+  }
+}
+
+/** 대화창 왼쪽 액자의 가로 상한. 높이는 늘 대화창과 같다. */
+const FRAME_MAX_W = 66;
+
+/** 화면 아래 대화창. 선택지가 있으면 목록을 그리고 선택 중인 줄에 표시한다. 말하는 사람이 있으면 얼굴이 왼쪽에 놓인다. */
 export function drawDialog(ctx: Ctx, s: number, title: string, body: string, t: number, options: string[] = [], selected = 0, speaker?: NpcLook) {
-  const x = 60;
   const h = options.length > 0 ? 34 + options.length * 11 : 52;
   const y = VIEW_H - 8 - h;
-  const w = 280;
+  // 액자는 대화창과 같은 높이로 맞추고, 정사각형에 가깝게 가로를 정한다.
+  const frameW = Math.min(h, FRAME_MAX_W);
+  const x = speaker ? 6 + frameW + 4 : 60;
+  const w = speaker ? VIEW_W - 6 - x : 280;
   if (speaker) {
-    // 말하는 사람의 얼굴: 대화창 왼쪽 위에 걸친 액자
-    const fx = x + 4;
-    const fy = y - PORTRAIT - 6;
-    board(ctx, s, fx, fy, PORTRAIT + 6, PORTRAIT + 8);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(portraitOf(speaker), Math.round((fx + 3) * s), Math.round((fy + 3) * s), Math.round(PORTRAIT * s), Math.round(PORTRAIT * s));
+    board(ctx, s, 6, y, frameW, h);
+    const inner = Math.min(frameW, h) - 6;
+    const ix = 6 + (frameW - inner) / 2;
+    const iy = y + (h - inner) / 2;
+    const img = portraitImages.get(speaker);
+    if (img?.complete && img.naturalWidth > 0) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, Math.round(ix * s), Math.round(iy * s), Math.round(inner * s), Math.round(inner * s));
+    } else {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(portraitOf(speaker), Math.round(ix * s), Math.round(iy * s), Math.round(inner * s), Math.round(inner * s));
+    }
   }
   board(ctx, s, x, y, w, h);
   ctx.font = `bold ${Math.round(6.5 * s)}px ${UI_FONT}`;
