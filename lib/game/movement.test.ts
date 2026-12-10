@@ -89,7 +89,7 @@ describe("village", () => {
     expect(buildings.map((b) => b.name)).toEqual([
       "클로이드의 집",
       "주민의 집",
-      "토스트 가게",
+      "구삭토스트",
       "스카프 가게",
       "LG 공장",
     ]);

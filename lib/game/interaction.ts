@@ -1,4 +1,4 @@
-import { NPC, buildings, doorOf, type Building } from "@/lib/game/village";
+import { NPCS, buildings, doorOf, type Building, type Npc } from "@/lib/game/village";
 import type { Vec } from "@/lib/game/movement";
 
 /** 문 앞 판정 범위: 문 중심에서 좌우 이 거리 안, 문 아래로 이 거리 안. */
@@ -17,7 +17,7 @@ const GREETINGS: Record<string, string> = {
   "cloid-home": "어서 와, 클로이드. 충전기가 따뜻하게 기다리고 있어.",
   "resident-home": "어머, 클로이드! 마침 차 한잔 내리던 참이었어요.",
   "toast-shop": "어서 와, 클로이드! 갓 구운 토스트 냄새 좋지?",
-  "scarf-shop": "어서 오세요. 오늘은 포근한 색 스카프가 많이 들어왔어요.",
+  "scarf-shop": "어서 와. 오늘은 포근한 색 스카프가 많이 들어왔어.",
   "lg-factory": "클로이드 왔구나. 오늘도 할 일이 쌓여 있다네.",
 };
 
@@ -42,9 +42,22 @@ export function batteryTone(percent: number): BatteryTone {
 const NPC_REACH_X = 20;
 const NPC_REACH_Y = 18;
 
-/** 주민 곁에 서 있는지. 주민은 장애물이라 앞뒤 어디서든 말을 걸 수 있다. */
-export function nearNpc(p: Vec) {
-  return Math.abs(p.x - NPC.x) <= NPC_REACH_X && Math.abs(p.y - NPC.y) <= NPC_REACH_Y;
+/** 곁에 선 주민. 주민은 장애물이라 앞뒤 어디서든 말을 걸 수 있다. 여럿이면 가장 가까운 주민. */
+export function nearNpc(p: Vec): Npc | null {
+  let best: Npc | null = null;
+  let bestD = Infinity;
+  for (const n of NPCS) {
+    if (Math.abs(p.x - n.x) > NPC_REACH_X || Math.abs(p.y - n.y) > NPC_REACH_Y) continue;
+    const d = Math.hypot(p.x - n.x, p.y - n.y);
+    if (d < bestD) {
+      best = n;
+      bestD = d;
+    }
+  }
+  return best;
 }
 
-export const NPC_GREETING = "안녕, 클로이드! 오늘도 마을이 참 평화롭지?";
+/** talks번째로 말을 걸었을 때의 대사(0부터). 끝까지 가면 처음으로 돌아간다. */
+export function lineOf(n: Npc, talks: number) {
+  return n.lines[talks % n.lines.length];
+}

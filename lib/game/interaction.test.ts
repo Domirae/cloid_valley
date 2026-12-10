@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { BATTERY_COLORS, batteryTone, buildingAtDoor, greetingOf, nearNpc } from "@/lib/game/interaction";
+import { BATTERY_COLORS, batteryTone, buildingAtDoor, greetingOf, lineOf, nearNpc } from "@/lib/game/interaction";
 import { step } from "@/lib/game/movement";
-import { NPC, buildings, doorOf } from "@/lib/game/village";
+import { NPCS, buildings, doorOf, intersects, npcBox } from "@/lib/game/village";
 
 describe("buildingAtDoor", () => {
   it.each(buildings)("$name 문 앞에서 그 건물을 찾는다", (b) => {
@@ -39,14 +39,33 @@ describe("batteryTone", () => {
 });
 
 describe("주민", () => {
-  it("주민 곁에서만 말을 걸 수 있다", () => {
-    expect(nearNpc({ x: NPC.x + 10, y: NPC.y + 8 })).toBe(true);
-    expect(nearNpc({ x: NPC.x + 40, y: NPC.y })).toBe(false);
+  it("네 주민이 있고 가게 앞 사장님과 공장 로봇이 포함된다", () => {
+    expect(NPCS.map((n) => n.look).sort()).toEqual(["fridge-bot", "resident", "scarf-owner", "toast-owner"]);
   });
 
-  it("주민은 장애물이라 통과할 수 없다", () => {
-    let p = { x: NPC.x + 30, y: NPC.y };
+  it.each(NPCS)("$name 곁에서만 말을 걸 수 있다", (n) => {
+    expect(nearNpc({ x: n.x + 10, y: n.y + 8 })?.id).toBe(n.id);
+    expect(nearNpc({ x: n.x + 40, y: n.y })).toBeNull();
+  });
+
+  it.each(NPCS)("$name 은(는) 건물 문 앞을 막지 않는다", (n) => {
+    for (const b of buildings) {
+      const door = doorOf(b);
+      const approach = { x: door.x - 9, y: door.y, w: 18, h: 30 };
+      expect(intersects(npcBox(n), approach)).toBe(false);
+    }
+  });
+
+  it.each(NPCS)("$name 은(는) 장애물이라 통과할 수 없다", (n) => {
+    let p = { x: n.x + 30, y: n.y };
     for (let i = 0; i < 60; i++) p = step(p, { dx: -1, dy: 0 }, 0.05);
-    expect(p.x).toBeGreaterThan(NPC.x + 6);
+    expect(p.x).toBeGreaterThan(n.x + 6);
+  });
+
+  it("말을 걸 때마다 다음 대사가 나오고 끝나면 처음으로 돌아간다", () => {
+    const n = NPCS[0];
+    expect(lineOf(n, 0)).toBe(n.lines[0]);
+    expect(lineOf(n, 1)).toBe(n.lines[1]);
+    expect(lineOf(n, n.lines.length)).toBe(n.lines[0]);
   });
 });
