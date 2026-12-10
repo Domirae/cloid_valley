@@ -253,7 +253,7 @@ export function VillageGame() {
     const persist = () => {
       lastSave = performance.now();
       if (!playing()) return;
-      for (const a of newlyUnlocked(stats, achievements)) {
+      for (const a of newlyUnlocked({ stats, items, upgrades, social }, achievements)) {
         achievements = [...achievements, a.id];
         toasts.push({ title: a.title, age: 0 });
       }
