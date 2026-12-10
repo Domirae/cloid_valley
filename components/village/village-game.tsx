@@ -23,11 +23,12 @@ import {
   type Facing,
 } from "@/lib/game/art";
 import { createAudio } from "@/lib/game/audio";
+import { TITLE_SHOPS, buildTitleBackdrop, drawPetals } from "@/lib/game/title-art";
 import { NPC_GREETING, buildingAtDoor, greetingOf, nearNpc } from "@/lib/game/interaction";
 import { INITIAL_STATS, JOBS, buyScarf, isJobId, optionsOf, recharge, work, type JobId, type Option, type Stats } from "@/lib/game/loop";
 import { directionFromKeys, isMovementKey, step, type Vec } from "@/lib/game/movement";
 import { NEW_GAME, loadSave, writeSave, type SaveData } from "@/lib/game/save";
-import { TITLE_BUTTONS, UI_FONT, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBubble, drawDayTransition, drawDialog, drawHud, drawResult, drawSpeaker, drawWorkScene } from "@/lib/game/ui";
+import { SETTINGS_ROWS, TITLE_BUTTONS, UI_FONT, drawSettings, VIEW_H, VIEW_W, board, dialogOptionRects, drawTitle, boardText, drawBubble, drawDayTransition, drawDialog, drawHud, drawResult, drawSpeaker, drawWorkScene } from "@/lib/game/ui";
 import {
   GARDEN,
   NPC,
@@ -137,6 +138,7 @@ const AUTOSAVE_MS = 3000;
 type Scene =
   | { kind: "title"; sel: number }
   | { kind: "confirm"; sel: number }
+  | { kind: "settings"; sel: number }
   | { kind: "walk" }
   | { kind: "menu"; title: string; body: string; options: Option[]; sel: number; building: Building | null }
   | { kind: "work"; job: JobId; building: Building; elapsed: number; next: Stats }
@@ -152,6 +154,7 @@ export function VillageGame() {
     if (!canvas || !ctx) return;
 
     const ground = buildGround();
+    const titleBackdrop = buildTitleBackdrop();
     const frame = document.createElement("canvas");
     frame.width = VIEW_W;
     frame.height = VIEW_H;
@@ -193,7 +196,15 @@ export function VillageGame() {
     const saved = readSave();
     let lastSave = performance.now();
 
-    const playing = () => scene.kind !== "title" && scene.kind !== "confirm";
+    const onTitle = () => scene.kind === "title" || scene.kind === "confirm" || scene.kind === "settings";
+    const playing = () => !onTitle();
+    /** 타이틀 버튼을 delta만큼 옮긴다. 저장이 없으면 이어하기(1)를 건너뛴다. */
+    const nextTitle = (sel: number, delta: number) => {
+      let i = sel;
+      do i = (i + delta + TITLE_BUTTONS.length) % TITLE_BUTTONS.length;
+      while (i === 1 && !saved);
+      return i;
+    };
     const persist = () => {
       lastSave = performance.now();
       if (store && playing()) writeSave(store, { v: 1, stats, player, facing });
@@ -213,9 +224,23 @@ export function VillageGame() {
         audio.sfx("select");
         if (saved) scene = { kind: "confirm", sel: 0 };
         else startGame(NEW_GAME);
-      } else if (saved) {
+      } else if (index === 1 && saved) {
         audio.sfx("select");
         startGame(saved);
+      } else if (index === 2) {
+        audio.sfx("open");
+        scene = { kind: "settings", sel: 0 };
+      }
+    };
+
+    const activateSettings = (index: number) => {
+      if (index === 0) audio.setMusic(!audio.isMusicOn());
+      else if (index === 1) audio.setSfx(!audio.isSfxOn());
+      if (index === 2) {
+        audio.sfx("close");
+        scene = { kind: "title", sel: 2 };
+      } else {
+        audio.sfx("select");
       }
     };
 
@@ -235,17 +260,18 @@ export function VillageGame() {
     };
     const hit = (rects: { x: number; y: number; w: number; h: number }[], p: Vec) =>
       rects.findIndex((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
-    const menuRects = () => (scene.kind === "confirm" ? dialogOptionRects(2) : TITLE_BUTTONS);
+    const menuRects = () => (scene.kind === "confirm" ? dialogOptionRects(2) : scene.kind === "settings" ? SETTINGS_ROWS : TITLE_BUTTONS);
     const onMouseMove = (e: MouseEvent) => {
-      if (scene.kind !== "title" && scene.kind !== "confirm") return;
+      if (scene.kind !== "title" && scene.kind !== "confirm" && scene.kind !== "settings") return;
       const i = hit(menuRects(), toLogical(e));
       if (i >= 0 && !(scene.kind === "title" && i === 1 && !saved)) scene = { ...scene, sel: i };
     };
     const onClick = (e: MouseEvent) => {
-      if (scene.kind !== "title" && scene.kind !== "confirm") return;
+      if (scene.kind !== "title" && scene.kind !== "confirm" && scene.kind !== "settings") return;
       const i = hit(menuRects(), toLogical(e));
       if (i < 0) return;
       if (scene.kind === "title") activateTitle(i);
+      else if (scene.kind === "settings") activateSettings(i);
       else activateConfirm(i);
     };
     canvas.addEventListener("mousemove", onMouseMove);
@@ -307,18 +333,23 @@ export function VillageGame() {
         if (!e.repeat) audio.toggleMute();
         return;
       }
-      if (scene.kind === "title" || scene.kind === "confirm") {
+      if (scene.kind === "title" || scene.kind === "confirm" || scene.kind === "settings") {
         const accept = e.code === "Space" || e.code === "KeyE" || e.code === "Enter" || e.code === "NumpadEnter";
         const delta = e.code === "ArrowUp" || e.code === "KeyW" ? -1 : e.code === "ArrowDown" || e.code === "KeyS" ? 1 : 0;
         if (!accept && delta === 0 && e.code !== "Escape") return;
         e.preventDefault();
         if (e.repeat) return;
         if (scene.kind === "title") {
-          if (delta !== 0 && saved) {
+          if (delta !== 0) {
             audio.sfx("move");
-            scene = { kind: "title", sel: (scene.sel + delta + 2) % 2 };
-          }
-          else if (accept) activateTitle(scene.sel);
+            scene = { kind: "title", sel: nextTitle(scene.sel, delta) };
+          } else if (accept) activateTitle(scene.sel);
+        } else if (scene.kind === "settings") {
+          if (delta !== 0) {
+            audio.sfx("move");
+            scene = { kind: "settings", sel: (scene.sel + delta + 3) % 3 };
+          } else if (accept) activateSettings(scene.sel);
+          else activateSettings(2);
         } else if (delta !== 0) {
           audio.sfx("move");
           scene = { kind: "confirm", sel: (scene.sel + delta + 2) % 2 };
@@ -394,6 +425,20 @@ export function VillageGame() {
       const camY = Math.round(Math.min(Math.max(player.y - 14 - VIEW_H / 2, 0), MAP_HEIGHT - VIEW_H));
 
       fctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (scene.kind === "title" || scene.kind === "confirm" || scene.kind === "settings") {
+        fctx.drawImage(titleBackdrop, 0, 0);
+        drawPetals(fctx, t / 1000);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
+        drawTitle(ctx, scale, scene.kind === "title" ? scene.sel : -1, saved !== null, TITLE_SHOPS);
+        drawSpeaker(ctx, scale, audio.isMuted(), VIEW_W - 22);
+        if (scene.kind === "confirm") {
+          drawDialog(ctx, scale, "새 게임", "처음부터 다시 시작할까요? 지금 진행은 사라져요", t, ["취소", "처음부터 시작"], scene.sel);
+        } else if (scene.kind === "settings") {
+          drawSettings(ctx, scale, scene.sel, audio.isMusicOn(), audio.isSfxOn());
+        }
+        return;
+      }
       fctx.drawImage(ground, -camX, -camY);
       fctx.setTransform(1, 0, 0, 1, -camX, -camY);
 
@@ -414,15 +459,6 @@ export function VillageGame() {
 
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
-
-      if (scene.kind === "title" || scene.kind === "confirm") {
-        drawTitle(ctx, scale, scene.kind === "title" ? scene.sel : -1, saved !== null);
-        drawSpeaker(ctx, scale, audio.isMuted());
-        if (scene.kind === "confirm") {
-          drawDialog(ctx, scale, "새 게임", "처음부터 다시 시작할까요? 지금 진행은 사라져요", t, ["취소", "처음부터 시작"], scene.sel);
-        }
-        return;
-      }
 
       // Name boards and UI text at device resolution so Hangul stays sharp.
       ctx.font = `bold ${Math.round(6 * scale)}px ${UI_FONT}`;

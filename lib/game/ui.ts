@@ -252,10 +252,18 @@ export function drawDayTransition(ctx: Ctx, s: number, day: number, progress: nu
 
 export type ButtonRect = { x: number; y: number; w: number; h: number };
 
-/** 타이틀 버튼 위치(논리 좌표). 0은 새 게임, 1은 이어하기. */
+/** 타이틀 버튼 위치(논리 좌표). 0은 새 게임, 1은 이어하기, 2는 설정. */
 export const TITLE_BUTTONS: ButtonRect[] = [
-  { x: 140, y: 158, w: 120, h: 24 },
-  { x: 140, y: 188, w: 120, h: 24 },
+  { x: 150, y: 90, w: 100, h: 20 },
+  { x: 150, y: 115, w: 100, h: 20 },
+  { x: 150, y: 140, w: 100, h: 20 },
+];
+
+/** 설정 창의 줄 위치. 0은 배경음악, 1은 효과음, 2는 닫기. */
+export const SETTINGS_ROWS: ButtonRect[] = [
+  { x: 136, y: 98, w: 128, h: 18 },
+  { x: 136, y: 120, w: 128, h: 18 },
+  { x: 136, y: 146, w: 128, h: 18 },
 ];
 
 /** 대화창 선택지 줄의 위치. drawDialog와 같은 배치를 쓴다. */
@@ -265,20 +273,138 @@ export function dialogOptionRects(count: number): ButtonRect[] {
   return Array.from({ length: count }, (_, i) => ({ x: 68, y: y + 35 + i * 11 - 5, w: 264, h: 10 }));
 }
 
-/** 타이틀 화면: 마을 위에 로고 간판과 두 버튼을 얹는다. */
-export function drawTitle(ctx: Ctx, s: number, sel: number, canContinue: boolean) {
-  ctx.fillStyle = "rgba(30, 20, 18, 0.25)";
-  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+function leaf(ctx: Ctx, s: number, x: number, y: number, flip = false) {
+  // 8x6 잎사귀 한 장. flip이면 좌우를 뒤집는다.
+  const rows = ["...oooo.", ".oogggoo", "ogglgggo", "ogggggo.", ".oggoo..", "o.oo...."];
+  const color: Record<string, string> = { o: "#2f5e2a", g: "#5fae4e", l: "#9fdc7a" };
+  rows.forEach((row, ry) =>
+    [...row].forEach((ch, rx) => {
+      if (ch !== ".") rectS(ctx, s, x + (flip ? 7 - rx : rx), y + ry, 1, 1, color[ch]);
+    }),
+  );
+}
 
-  // 로고 간판
-  board(ctx, s, 80, 14, 240, 52);
-  ctx.font = `bold ${Math.round(22 * s)}px ${UI_FONT}`;
-  boardText(ctx, s, "클로이드밸리", 200, 36);
-  board(ctx, s, 140, 52, 120, 16);
-  ctx.font = `bold ${Math.round(7 * s)}px ${UI_FONT}`;
-  boardText(ctx, s, "CLOiD VALLEY", 200, 60);
+/** 로고를 그리는 해상도(논리 픽셀당 화소 수). 낮게 그려 키우면 픽셀아트처럼 보인다. */
+const LOGO_RES = 2;
+const logoCache = new Map<string, HTMLCanvasElement>();
 
-  const labels = ["새 게임", "이어하기"];
+/**
+ * 나무 판자를 깎아 만든 듯한 글자. 글자마다 조금씩 기울이고 높이를 흔들고,
+ * 나뭇결, 윗면 하이라이트, 진한 테두리와 그림자를 넣는다.
+ */
+function woodLogo(text: string, size: number, depth: number) {
+  const key = `${text}-${size}`;
+  const hit = logoCache.get(key);
+  if (hit) return hit;
+  const r = LOGO_RES;
+  const fontPx = size * r;
+  const font = `900 ${fontPx}px ${UI_FONT}`;
+  const measure = document.createElement("canvas").getContext("2d")!;
+  measure.font = font;
+  const chars = [...text];
+  const gap = fontPx * -0.02;
+  const widths = chars.map((c) => measure.measureText(c).width);
+  const pad = fontPx * 0.3;
+  const width = Math.ceil(widths.reduce((a, b) => a + b + gap, 0) + pad * 2);
+  const height = Math.ceil(fontPx * 1.25 + depth * r + pad);
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d")!;
+  ctx.font = font;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  ctx.lineJoin = "round";
+
+  // 글자 하나하나의 위치와 기울기
+  const placed: { c: string; x: number; y: number; a: number; w: number }[] = [];
+  let x = pad;
+  chars.forEach((c, i) => {
+    const wob = Math.sin(i * 2.3 + size);
+    placed.push({ c, x: x + widths[i] / 2, y: pad * 0.6 + fontPx * 0.55 + wob * fontPx * 0.05, a: Math.cos(i * 1.7 + size) * 0.07, w: widths[i] });
+    x += widths[i] + gap;
+  });
+  const each = (fn: (p: (typeof placed)[number]) => void) =>
+    placed.forEach((p) => {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.a);
+      fn(p);
+      ctx.restore();
+    });
+
+  // 1) 글자 면: 위는 밝은 황금색, 아래는 진한 주황 나무색
+  const grad = ctx.createLinearGradient(0, 0, 0, fontPx * 1.2);
+  grad.addColorStop(0, "#ffe08a");
+  grad.addColorStop(0.45, "#f2b544");
+  grad.addColorStop(1, "#c97a26");
+  ctx.fillStyle = grad;
+  each((p) => ctx.fillText(p.c, 0, 0));
+
+  // 2) 나뭇결과 판자 이음새: 글자 면 위에만 칠한다
+  ctx.globalCompositeOperation = "source-atop";
+  for (let y = 0; y < height; y += r * 3) {
+    ctx.fillStyle = (y / (r * 3)) % 3 === 0 ? "rgba(140, 70, 20, 0.55)" : "rgba(160, 90, 30, 0.25)";
+    for (let gx = 0; gx < width; gx += r * 2) {
+      const dy = Math.round(Math.sin(gx / (r * 9) + y) * r);
+      ctx.fillRect(gx, y + dy, r * 2, r);
+    }
+  }
+  for (const p of placed) {
+    ctx.fillStyle = "rgba(255, 248, 210, 0.7)";
+    ctx.fillRect(p.x - p.w / 2, p.y - fontPx * 0.42, p.w, r);
+  }
+  ctx.globalCompositeOperation = "source-over";
+
+  // 3) 테두리와 두께감: 글자 뒤에 진한 갈색을 겹쳐 깎은 나무처럼 만든다
+  ctx.globalCompositeOperation = "destination-over";
+  ctx.strokeStyle = "#5a2f12";
+  ctx.lineWidth = r * 3;
+  each((p) => ctx.strokeText(p.c, 0, 0));
+  ctx.fillStyle = "#3d1f0c";
+  ctx.strokeStyle = "#3d1f0c";
+  for (let d = 1; d <= depth; d++) {
+    each((p) => {
+      ctx.strokeText(p.c, 0, d * r);
+      ctx.fillText(p.c, 0, d * r);
+    });
+  }
+  ctx.globalCompositeOperation = "source-over";
+
+  // 4) 픽셀 느낌: 알파를 0 또는 1로 잘라 흐릿한 가장자리를 없앤다
+  const img = ctx.getImageData(0, 0, width, height);
+  for (let i = 3; i < img.data.length; i += 4) img.data[i] = img.data[i] > 110 ? 255 : 0;
+  ctx.putImageData(img, 0, 0);
+
+  logoCache.set(key, canvas);
+  return canvas;
+}
+
+/** 타이틀 화면: 전용 풍경 위에 로고 간판, 가게 이름판, 세 버튼을 얹는다. */
+export function drawTitle(ctx: Ctx, s: number, sel: number, canContinue: boolean, shops: { name: string; x: number; y: number; w: number }[]) {
+  // 로고: 나무 글자
+  ctx.imageSmoothingEnabled = false;
+  const main = woodLogo("클로이드밸리", 30, 7);
+  const sub = woodLogo("CLOiD VALLEY", 11, 3);
+  const k = s / LOGO_RES;
+  ctx.drawImage(main, Math.round((200 - main.width / LOGO_RES / 2) * s), Math.round(14 * s), Math.round(main.width * k), Math.round(main.height * k));
+  ctx.drawImage(sub, Math.round((200 - sub.width / LOGO_RES / 2) * s), Math.round(60 * s), Math.round(sub.width * k), Math.round(sub.height * k));
+  const halfW = main.width / LOGO_RES / 2;
+  leaf(ctx, s, 200 - halfW - 4, 18);
+  leaf(ctx, s, 200 - halfW + 4, 13, true);
+  leaf(ctx, s, 200 + halfW - 6, 16, true);
+  leaf(ctx, s, 200 + halfW - 2, 48);
+  leaf(ctx, s, 200 + 34, 58, true);
+
+  ctx.font = `bold ${Math.round(6 * s)}px ${UI_FONT}`;
+  for (const shop of shops) {
+    const w = Math.ceil(ctx.measureText(shop.name).width / s) + 8;
+    const cx = Math.min(shop.x + shop.w / 2, VIEW_W - w / 2 - 2);
+    board(ctx, s, Math.round(cx - w / 2), shop.y + 18, w, 11);
+    boardText(ctx, s, shop.name, Math.round(cx - w / 2) + w / 2, shop.y + 23.5);
+  }
+
+  const labels = ["새 게임", "이어하기", "설정"];
   TITLE_BUTTONS.forEach((b, i) => {
     const disabled = i === 1 && !canContinue;
     ctx.globalAlpha = disabled ? 0.45 : 1;
@@ -293,9 +419,35 @@ export function drawTitle(ctx: Ctx, s: number, sel: number, canContinue: boolean
   });
 }
 
+/** 타이틀의 설정 창: 배경음악과 효과음 켜기/끄기. */
+export function drawSettings(ctx: Ctx, s: number, sel: number, musicOn: boolean, sfxOn: boolean) {
+  ctx.fillStyle = "rgba(30, 20, 18, 0.35)";
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  board(ctx, s, 124, 70, 152, 104);
+  ctx.font = `bold ${Math.round(10 * s)}px ${UI_FONT}`;
+  boardText(ctx, s, "설정", 200, 84);
+  const rows = [
+    ["배경음악", musicOn ? "켜짐" : "꺼짐"],
+    ["효과음", sfxOn ? "켜짐" : "꺼짐"],
+    ["닫기", ""],
+  ];
+  SETTINGS_ROWS.forEach((r, i) => {
+    rectS(ctx, s, r.x, r.y, r.w, r.h, i === sel ? C.woodLight : C.woodDark);
+    ctx.font = `bold ${Math.round(8 * s)}px ${UI_FONT}`;
+    const [label, value] = rows[i];
+    if (!value) {
+      boardText(ctx, s, label, r.x + r.w / 2, r.y + r.h / 2);
+      return;
+    }
+    leftText(ctx, s, label, r.x + 8, r.y + r.h / 2, CREAM);
+    ctx.textAlign = "right";
+    ctx.fillStyle = value === "켜짐" ? "#c8f59a" : "#ffb4a6";
+    ctx.fillText(value, Math.round((r.x + r.w - 8) * s), Math.round((r.y + r.h / 2) * s));
+  });
+}
+
 /** HUD 왼쪽의 작은 스피커 아이콘. 꺼져 있으면 빗금이 그어진다. */
-export function drawSpeaker(ctx: Ctx, s: number, muted: boolean) {
-  const x = VIEW_W - 6 - 94 - 18;
+export function drawSpeaker(ctx: Ctx, s: number, muted: boolean, x = VIEW_W - 6 - 94 - 18) {
   const y = 6;
   board(ctx, s, x, y, 16, 16);
   const px = x + 3;
