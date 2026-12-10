@@ -4,8 +4,10 @@ import { newlyUnlocked } from "@/lib/game/achievements";
 import { NEW_SOCIAL, cleanSocial, type Social } from "@/lib/game/favors";
 import { INITIAL_STATS } from "@/lib/game/loop";
 import { PUP_SPOT, breadGiftDue, followStep, meetPup, nearPup, pupStray } from "@/lib/game/pet";
+import { NEW_UPGRADES } from "@/lib/game/upgrades";
 import { overlapsSolid } from "@/lib/game/village";
 
+const start = { stats: INITIAL_STATS, items: [], upgrades: NEW_UPGRADES, social: NEW_SOCIAL };
 const social = (pet: Social["pet"]): Social => ({ ...NEW_SOCIAL, pet });
 
 describe("식빵 선물", () => {
@@ -42,8 +44,8 @@ describe("길 잃은 강아지", () => {
   });
 
   it("식구가 되면 업적을 얻는다", () => {
-    expect(newlyUnlocked(INITIAL_STATS, [], social("bread")).map((a) => a.id)).not.toContain("new-friend");
-    expect(newlyUnlocked(INITIAL_STATS, [], social("adopted")).map((a) => a.id)).toContain("new-friend");
+    expect(newlyUnlocked({ ...start, social: social("bread") }, []).map((a) => a.id)).not.toContain("new-friend");
+    expect(newlyUnlocked({ ...start, social: social("adopted") }, []).map((a) => a.id)).toContain("new-friend");
   });
 });
 
